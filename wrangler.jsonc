@@ -1,0 +1,44 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "manager-agent-simulator",
+  "main": "src/worker/index.ts",
+  "compatibility_date": "2026-12-07",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": {
+    "directory": "./dist/client",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*", "/unsubscribe/*"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "cadence-simulator-db",
+      // Replace with the id printed by `npx wrangler d1 create cadence-simulator-db`.
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ],
+  // To serve it from your own domain, add a "routes" entry with "custom_domain": true.
+  "triggers": {
+    "crons": ["*/5 * * * *"]
+  },
+  "vars": {
+    "APP_NAME": "Manager Agent",
+    // Set these to your own verified sending domain and public URL before deploying.
+    "EMAIL_FROM": "Manager Agent <agent@example.com>",
+    "EMAIL_REPLY_TO": "agent@example.com",
+    "PUBLIC_BASE_URL": ""
+  },
+  "observability": {
+    "enabled": true,
+    "logs": {
+      "enabled": true,
+      "head_sampling_rate": 1
+    },
+    "traces": {
+      "enabled": true,
+      "head_sampling_rate": 0.1
+    }
+  }
+}

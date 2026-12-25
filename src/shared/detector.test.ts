@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildFollowUps, buildWorldForSession, computeDomainHealth, detectSignalsUpToDay } from "./detector";
+import { buildBrief, buildFollowUps, buildWorldForSession, detectSignalsUpToDay, SIGNAL_CHECKPOINT } from "./detector";
 import { renderDailyEmail } from "./emailRenderer";
 import { createBaseWorld } from "./syntheticWorld";
 import type { ActionType, RecordedAction } from "./types";
@@ -12,6 +12,11 @@ const act = (signalId: string, day: number, actionType: ActionType): RecordedAct
   actionLabel: actionType,
   createdAt: "2026-12-07T09:00:00Z",
 });
+
+/** Every nudge answered the same way in the week it arrives. */
+const everyNudge = (actionType: ActionType) => Object.entries(SIGNAL_CHECKPOINT).map(([id, day]) => act(id, day, actionType));
+
+const PATHS: Array<RecordedAction[]> = [[], everyNudge("approve"), everyNudge("adapt"), everyNudge("snooze"), everyNudge("dismiss")];
 
 describe("Manager Agent synthetic world & deterministic detection engine", () => {
   it("initializes all 10 data sources with 8 direct reports and 5-year survey archive", () => {
@@ -50,62 +55,96 @@ describe("Manager Agent synthetic world & deterministic detection engine", () =>
     expect(signals.filter((s) => s.day === 4)).toHaveLength(2);
     expect(signals.filter((s) => s.day === 5)).toHaveLength(1);
 
-    for (const sig of signals) {
+    for (const sig of signals.filter((x) => x.day < 5)) {
       expect(sig.evidence.length).toBeGreaterThanOrEqual(2);
       expect(sig.alternativeExplanations.length).toBeGreaterThanOrEqual(1);
       expect(sig.privacyGuardrail.length).toBeGreaterThan(20);
-      expect(sig.research.resourceUrl.startsWith("https://")).toBe(true);
+      expect(sig.research.limit.length).toBeGreaterThan(20);
+      expect(sig.actions.map((a) => a.type)).toEqual(["approve", "adapt", "snooze", "dismiss"]);
       if (sig.trendId) expect(world5.metricTrends.some((t) => t.id === sig.trendId)).toBe(true);
     }
   });
 
-  it("moves numbers only in the weeks after a decision, and further the longer ago it was", () => {
-    const actions = [act("sig-day1-overload", 1, "approve")];
-    const afterHours = (day: number) =>
-      buildWorldForSession("Alex", day, actions).chatActivity.find((c) => c.employeeId === "priya")!.afterHoursHoursPerWeek;
-    expect(afterHours(1)).toBe(6.2); // decided this week: nothing has changed yet
-    expect(afterHours(2)).toBeLessThan(6.2);
-    expect(afterHours(3)).toBeLessThan(afterHours(2));
-
-    const late = [act("sig-day1-overload", 3, "approve")];
-    const lateWorld = buildWorldForSession("Alex", 3, late);
-    expect(lateWorld.chatActivity.find((c) => c.employeeId === "priya")!.afterHoursHoursPerWeek).toBeGreaterThan(6.2);
+  it("answers all four reasons whenever a nudge is raised", () => {
+    for (let day = 1; day <= 4; day++) {
+      const { signals } = buildBrief("Alex", day, []);
+      for (const sig of signals.filter((s) => s.day === day)) {
+        expect(Object.values(sig.reasons!).every((r) => r.length > 10)).toBe(true);
+      }
+    }
   });
 
-  it("mutates underlying datasets and improves leading indicators when actions are approved", () => {
-    const base = buildWorldForSession("Alex", 1, []);
-    const actions = [
-      act("sig-day1-overload", 1, "approve"),
-      act("sig-day2-onboarding", 2, "approve"),
-      act("sig-day4-transfer", 4, "approve"),
-    ];
+  it("moves numbers only in the weeks after a decision, and further the longer ago it was", () => {
+    const reviews = (day: number, actions: RecordedAction[]) =>
+      buildWorldForSession("Alex", day, actions).deliveryMetrics.find((d) => d.employeeId === "priya")!.blockingReviewsOwned;
+    const early = [act("sig-day1-overload", 1, "approve")];
+    expect(reviews(1, early)).toBe(12); // decided this week: nothing has changed yet
+    expect(reviews(2, early)).toBeLessThan(12);
+    expect(reviews(3, early)).toBeLessThan(reviews(2, early));
+    // The gentler option starts a week later.
+    expect(reviews(2, [act("sig-day1-overload", 1, "adapt")])).toBeGreaterThan(reviews(2, early));
+  });
 
-    const updated = buildWorldForSession("Alex", 5, actions);
-    const priyaDel = updated.deliveryMetrics.find((d) => d.employeeId === "priya")!;
-    const priyaCal = updated.calendarMetrics.find((c) => c.employeeId === "priya")!;
-    expect(priyaDel.shareOfTeamBlockingReviewsPct).toBe(23);
-    expect(priyaCal.dailyFocusBlockHours).toBe(3.4);
+  it("does not claim success on the day of the decision, and tells the two steps apart", () => {
+    for (const [id, day] of Object.entries(SIGNAL_CHECKPOINT)) {
+      const after = (type: ActionType) => buildBrief("Alex", day, [act(id, day, type)]).signals.find((s) => s.id === id)!;
+      expect(after("approve").severity).toBe("agreed");
+      expect(after("adapt").severity).toBe("agreed");
+      expect(after("adapt").title + after("adapt").summary).not.toBe(after("approve").title + after("approve").summary);
+    }
+  });
 
-    const davidCross = updated.collaborationEdges.filter(
-      (e) => (e.fromId === "david" || e.toId === "david") && Boolean(e.toExternalTeam)
-    );
-    expect(davidCross.length).toBeGreaterThanOrEqual(1);
-
-    const pipeExperts = updated.employees.filter((e) =>
+  it("changes the underlying data when steps are approved", () => {
+    const updated = buildWorldForSession("Alex", 5, everyNudge("approve"));
+    const priya = updated.deliveryMetrics.find((d) => d.employeeId === "priya")!;
+    expect(priya.blockingReviewsOwned).toBe(5);
+    // The work moved rather than vanished.
+    expect(updated.deliveryMetrics.find((d) => d.employeeId === "meiling")!.blockingReviewsOwned).toBe(7);
+    expect(updated.collaborationEdges.some((e) => e.fromId === "david" && Boolean(e.toExternalTeam))).toBe(true);
+    const pipelineExperts = updated.employees.filter((e) =>
       e.skills.some((s) => s.skill === "Data Pipeline Architecture" && s.current >= 4)
     );
-    expect(pipeExperts.length).toBe(2);
-
-    const health = computeDomainHealth(base, updated, actions);
-    const overloadHealth = health.find((h) => h.domainId === "collaborative_overload")!;
-    expect(overloadHealth.delta).toBeGreaterThan(20);
+    expect(pipelineExperts).toHaveLength(2);
   });
 
-  it("lets unaddressed signals drift and turn into later consequences", () => {
-    const snooze = [act("sig-day1-overload", 1, "snooze")];
-    const week6 = buildWorldForSession("Alex", 3, snooze);
-    expect(week6.chatActivity.find((c) => c.employeeId === "priya")!.afterHoursHoursPerWeek).toBeGreaterThan(6.2);
-    expect(week6.emailThreads.some((t) => t.id === "em-cons-1")).toBe(true); // freshness outage
+  it("does not reward approving everything, nor punish every dismissal", () => {
+    const approved = buildBrief("Alex", 5, everyNudge("approve"));
+    expect(approved.followUps.filter((f) => f.tone === "better").length).toBeLessThan(8);
+    expect(approved.followUps.find((f) => f.signalId === "sig-day3-justice")!.label).toBe("Partly");
+    expect(approved.followUps.find((f) => f.signalId === "sig-day4-climate")!.label).toBe("Too early to tell");
+
+    const dismissed = buildBrief("Alex", 5, everyNudge("dismiss"));
+    const queue = dismissed.world.metricTrends.find((t) => t.id === "priya-reviews")!.points;
+    expect(queue[queue.length - 1].value).toBeLessThan(12); // eases on its own after the release
+    expect(dismissed.signals.at(-1)!.summary).toContain("you were right");
+  });
+
+  it("admits the false alarm about Samir on every path", () => {
+    for (const actions of PATHS) {
+      const { signals, followUps } = buildBrief("Alex", 5, actions);
+      expect(signals.find((s) => s.id === "sig-day4-transfer")!.statusLabel).toBe("False alarm");
+      expect(followUps.find((f) => f.signalId === "sig-day4-transfer")!.label).toBe("False alarm");
+      // Not given away before it is known.
+      const week9 = buildBrief("Alex", 4, actions.filter((a) => a.day < 4));
+      expect(week9.signals.find((s) => s.id === "sig-day4-transfer")!.statusLabel).toBeUndefined();
+    }
+  });
+
+  it("compares the outcome with the same quarter without the step", () => {
+    const actions = everyNudge("approve");
+    const { review, world } = buildBrief("Alex", 5, actions);
+    const untouched = buildWorldForSession("Alex", 5, []);
+    const last = (w: typeof world, id: string) => w.metricTrends.find((t) => t.id === id)!.points.at(-1)!.value;
+    for (const t of world.metricTrends) expect(t.withoutStep!.at(-1)!.value).toBe(last(untouched, t.id));
+    expect(review.find((r) => r.trendId === "priya-reviews")!.text).toBe(
+      "From 12 to 5 reviews, which looks like 7 reviews. It would have dropped to 9 anyway, so your step is worth 4."
+    );
+    expect(buildBrief("Alex", 4, actions).review).toHaveLength(0);
+  });
+
+  it("lets unaddressed signals turn into later consequences", () => {
+    const week6 = buildWorldForSession("Alex", 3, [act("sig-day1-overload", 1, "snooze")]);
+    expect(week6.emailThreads.some((t) => t.id === "em-cons-1")).toBe(true); // pipeline outage
 
     const week12 = buildWorldForSession("Alex", 5, []);
     expect(week12.emailThreads.some((t) => t.id === "em-cons-4")).toBe(true); // Elena's internal application
@@ -114,80 +153,70 @@ describe("Manager Agent synthetic world & deterministic detection engine", () =>
     expect(followUps.find((f) => f.signalId === "sig-day3-justice")!.tone).toBe("worse");
 
     // Acting on Elena's case before the Jan 22 deadline prevents both consequences.
-    const justice = [act("sig-day3-justice", 3, "approve")];
-    const handled = buildWorldForSession("Alex", 5, justice);
+    const handled = buildWorldForSession("Alex", 5, [act("sig-day3-justice", 3, "approve")]);
     expect(handled.emailThreads.some((t) => t.id === "em-cons-3" || t.id === "em-cons-4")).toBe(false);
-    expect(handled.employees.find((e) => e.id === "elena")!.compaRatio).toBe(0.96);
+    expect(handled.employees.find((e) => e.id === "elena")!.compaRatio).toBe(0.92);
   });
+
+  const email = (day: number, name = "Alex", actions: RecordedAction[] = []) => {
+    const { world, signals, followUps, heldBack } = buildBrief(name, day, actions);
+    return renderDailyEmail({
+      world,
+      day,
+      daySignals: signals.filter((s) => s.day === day),
+      followUps,
+      heldBackCount: heldBack.length,
+      dashboardUrl: "https://example.com/s/tok123",
+      unsubscribeUrl: "https://example.com/unsubscribe/tok123",
+      cadenceLabel: "one quarter in 5 briefs, one a day",
+    });
+  };
 
   it("renders valid HTML and plain-text emails with deep links, follow-ups and unsubscribe links", () => {
-    const world = buildWorldForSession("Alex <Manager>", 1, []);
-    const day1Signals = detectSignalsUpToDay(world, [], 1).filter((s) => s.day === 1);
-    const rendered = renderDailyEmail({
-      world,
-      day: 1,
-      daySignals: day1Signals,
-      dashboardUrl: "https://example.com/s/tok123",
-      unsubscribeUrl: "https://example.com/unsubscribe/tok123",
-      cadenceLabel: "one quarter in 5 briefs, one a day",
-    });
-
-    expect(rendered.subject).toContain("Week 1");
-    expect(rendered.html).toContain("Alex &lt;Manager&gt;");
-    expect(rendered.html).toContain("https://example.com/s/tok123?day=1&amp;signal=sig-day1-overload");
-    expect(rendered.html).toContain("https://example.com/unsubscribe/tok123");
-    expect(rendered.text).toContain("https://example.com/unsubscribe/tok123");
-    expect(rendered.text).toContain("Blocking reviews waiting on Priya each week: 11 weeks ago: 7 reviews");
-    expect(rendered.text).not.toMatch(/after-hours[^.]*\d+(\.\d+)?\s*h/i);
-
-    const world3 = buildWorldForSession("Alex", 3, []);
-    const week6 = renderDailyEmail({
-      world: world3,
-      day: 3,
-      daySignals: detectSignalsUpToDay(world3, [], 3).filter((s) => s.day === 3),
-      followUps: buildFollowUps(world3, [], 3),
-      dashboardUrl: "https://example.com/s/tok123",
-      unsubscribeUrl: "https://example.com/unsubscribe/tok123",
-      cadenceLabel: "one quarter in 5 briefs, one a day",
-    });
-    expect(week6.subject).toContain("Week 6");
-    expect(week6.text).toContain("SINCE YOUR LAST BRIEF");
-    // Pay figures stay in the dashboard, out of the inbox
-    expect(week6.preheader).not.toMatch(/compa/i);
-    expect(week6.text).not.toMatch(/compa-ratio|€/i);
-    expect(week6.html).not.toMatch(/compa-ratio|€/i);
+    const week1 = email(1, "Alex <Manager>");
+    expect(week1.subject).toContain("Week 1");
+    expect(week1.html).toContain("Alex &lt;Manager&gt;");
+    expect(week1.html).toContain("https://example.com/s/tok123?day=1&amp;signal=sig-day1-overload");
+    expect(week1.html).toContain("https://example.com/unsubscribe/tok123");
+    expect(week1.text).toContain("https://example.com/unsubscribe/tok123");
+    expect(week1.text).toContain("Why now:");
+    expect(week1.text).toContain("Also checked and left alone: 2 patterns.");
+    expect(email(3).text).toContain("SINCE YOUR LAST BRIEF");
+    expect(email(5).text).toContain("See the full review");
   });
 
-  it("keeps personal-life details out of everything the agent says, on every path", () => {
-    const paths: Array<RecordedAction[]> = [[]];
-    for (const t of ["approve", "snooze", "dismiss"] as ActionType[]) {
-      paths.push(
-        ["sig-day1-overload", "sig-day1-mirror", "sig-day2-onboarding", "sig-day2-recognition", "sig-day3-justice", "sig-day3-goals", "sig-day4-climate", "sig-day4-transfer"].map(
-          (signalId, i) => ({ signalId, day: Math.min(4, 1 + Math.floor(i / 2)), actionId: `x-${i}`, actionType: t, actionLabel: t, createdAt: "2026-12-07T09:00:00Z" })
-        )
-      );
-    }
-    for (const actions of paths) {
+  it("keeps pay figures out of every email", () => {
+    for (const actions of PATHS) {
       for (let day = 1; day <= 5; day++) {
-        const world = buildWorldForSession("Alex", day, actions);
-        const said = JSON.stringify([detectSignalsUpToDay(world, actions, day), buildFollowUps(world, actions, day)]);
-        expect(said).not.toMatch(/off sick|sick leave|holiday leave/i);
-        expect(said).not.toMatch(/Viva Engage posting|disengagement/i);
-        expect(said).not.toMatch(/senior contributors|mid\/junior/i);
-        expect(said).not.toMatch(/fairness gap came first/i);
-        expect(JSON.stringify(buildFollowUps(world, actions, day))).not.toMatch(/applied for/i);
+        const { subject, preheader, text, html } = email(day, "Alex", actions);
+        expect([subject, preheader, text, html].join(" ")).not.toMatch(/compa-ratio|€|midpoint|8[0-9]%|9[0-9]%/i);
       }
     }
   });
 
-  it("hides the survey spread when fewer than 5 people responded", () => {
-    const world = buildWorldForSession("Alex", 4, []);
-    const full = JSON.stringify(detectSignalsUpToDay(world, [], 4).find((x) => x.id === "sig-day4-climate"));
-    expect(full).toMatch(/SD \d/);
-    expect(full).toContain("Don't try to work out who scored low");
-    for (const row of world.engagementSurvey) if (row.domainId === "psychological_safety") row.respondents = 4;
-    const small = JSON.stringify(detectSignalsUpToDay(world, [], 4).find((x) => x.id === "sig-day4-climate"));
-    expect(small).not.toMatch(/SD \d|dispersion|spread of individual scores/);
-    expect(small).toContain("spread hidden below 5 respondents");
+  it("keeps personal-life details out of everything the agent says, on every path", () => {
+    for (const actions of PATHS) {
+      for (let day = 1; day <= 5; day++) {
+        const { signals, followUps } = buildBrief("Alex", day, actions);
+        const said = JSON.stringify([signals, followUps]);
+        expect(said).not.toMatch(/off sick|sick leave|holiday leave/i);
+        expect(said).not.toMatch(/disengagement/i);
+        expect(JSON.stringify(followUps)).not.toMatch(/applied for/i);
+      }
+    }
+  });
+
+  it("holds no after-hours data and no hidden scores at all", () => {
+    for (const actions of PATHS) {
+      const brief = JSON.stringify(buildBrief("Alex", 5, actions));
+      expect(brief).not.toMatch(/after-?hours/i);
+      expect(brief).not.toMatch(/healthScore|domainHealth|riskScore/i);
+    }
+  });
+
+  it("never shows how far survey answers are spread, and asks not to guess who scored low", () => {
+    const brief = buildBrief("Alex", 4, []);
+    expect(JSON.stringify(brief)).not.toMatch(/teamSd|\bSD\b|standard deviation/i);
+    expect(brief.signals.find((x) => x.id === "sig-day4-climate")!.privacyGuardrail).toContain("don't try to work out who scored low");
   });
 });

@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { buildFollowUps, buildWorldForSession, computeDomainHealth, detectSignalsUpToDay } from "../shared/detector";
+import { buildBrief } from "../shared/detector";
 import { renderDailyEmail } from "../shared/emailRenderer";
 import type {
   ActionType,
@@ -186,12 +186,6 @@ async function loadSessionEmails(db: D1Database, sessionId: string): Promise<Ema
 async function buildSnapshot(env: ExtendedEnv, session: SessionRow): Promise<SessionSnapshot> {
   const actions = await loadSessionActions(env.DB, session.id);
   const emails = await loadSessionEmails(env.DB, session.id);
-  // Baseline = the start of the quarter (Week 1) before any decision.
-  const baseWorld = buildWorldForSession(session.manager_name, 1, []);
-  const world = buildWorldForSession(session.manager_name, session.current_day, actions);
-  const signals = detectSignalsUpToDay(world, actions, session.current_day);
-  const domainHealth = computeDomainHealth(baseWorld, world, actions);
-  const followUps = buildFollowUps(world, actions, session.current_day);
   const systemCapabilities = getEmailCapabilities(env);
 
   return {
@@ -207,11 +201,8 @@ async function buildSnapshot(env: ExtendedEnv, session: SessionRow): Promise<Ses
       nextSendAt: session.next_send_at,
       lastSentAt: session.last_sent_at,
     },
-    world,
-    signals,
+    ...buildBrief(session.manager_name, session.current_day, actions),
     actions,
-    domainHealth,
-    followUps,
     emails,
     systemCapabilities,
   };
@@ -226,9 +217,7 @@ async function generateAndSendDayEmail(params: {
 }): Promise<void> {
   const { env, session, day, baseUrl, forceAllowRealSend } = params;
   const actions = await loadSessionActions(env.DB, session.id);
-  const world = buildWorldForSession(session.manager_name, day, actions);
-  const allSignals = detectSignalsUpToDay(world, actions, day);
-  const daySignals = allSignals.filter((s) => s.day === day);
+  const { world, signals, followUps, heldBack } = buildBrief(session.manager_name, day, actions);
 
   const dashboardUrl = `${baseUrl}/s/${session.token}`;
   const unsubscribeUrl = `${baseUrl}/unsubscribe/${session.token}`;
@@ -236,8 +225,9 @@ async function generateAndSendDayEmail(params: {
   const rendered = renderDailyEmail({
     world,
     day,
-    daySignals,
-    followUps: buildFollowUps(world, actions, day),
+    daySignals: signals.filter((s) => s.day === day),
+    followUps,
+    heldBackCount: heldBack.length,
     dashboardUrl,
     unsubscribeUrl,
     cadenceLabel: cadenceLabel(session.cadence),
@@ -339,7 +329,7 @@ app.post("/api/sessions", async (c) => {
     const rawEmail = (body.email ?? "").trim().toLowerCase();
 
     if (cadence !== "sandbox" && !isValidEmail(rawEmail)) {
-      return c.json({ error: "Please enter a valid email address for inbox delivery, or select Instant Sandbox mode." }, 400);
+      return c.json({ error: "Please enter a valid email address for inbox delivery, or read the briefs in your browser." }, 400);
     }
 
     const clientIp = c.req.header("CF-Connecting-IP") ?? c.req.header("X-Forwarded-For") ?? "local";

@@ -1,50 +1,42 @@
-# Research & Scientific Architecture — Manager Agent Simulator
+# Research behind Manager Agent
 
-This document maps the peer-reviewed industrial-organizational (I-O) psychology, organizational behavior, and people-analytics research underlying **Manager Agent** to its 10 simulated datasets, deterministic signal detection rules, and ethical guardrails.
+Research says which patterns are worth a manager's attention. It does not say what is going on with one person in one team, so every signal in the app names a finding **and** its limit. Effect sizes in the simulation (how fast a queue shrinks after a step) are assumptions, not findings.
 
----
+## 1. Eight areas
 
-## 1. Eight Research-Backed Domains of Managerial & Team Effectiveness
+| Area | What was found | What it does not tell you | Pattern the app looks for |
+|---|---|---|---|
+| **Workload** | In the companies studied by Cross, Rebele & Grant ([2016](https://hbr.org/2016/01/collaborative-overload)), 20–35% of value-added collaboration came from 3–5% of employees. | How common bottlenecks are, not whether a particular person is close to burnout. | Share of blocking reviews, uninterrupted time, help requests in public channels. |
+| **Autonomy and 1:1s** | Psychological empowerment goes with satisfaction, commitment and performance, and with less strain ([Seibert, Wang & Courtright, 2011](https://doi.org/10.1037/a0022676)). In a field experiment, 1:1s focused on needs raised psychological safety ([Castro, Englmaier & Guadalupe, working paper](https://doi.org/10.2139/ssrn.4141538)). | The first is mostly correlational; the second is one healthcare company and not yet peer reviewed. Meeting attendance is only a rough stand-in for autonomy. | The manager's own calendar and inbox: presence in people's meetings, copies, cancelled 1:1s. |
+| **Onboarding** | Role clarity, self-efficacy and social acceptance go with performance and lower turnover ([Bauer et al., 2007](https://doi.org/10.1037/0021-9010.92.3.707), k = 70). | How long is too long to wait for an answer. | Waiting time in the help channel, contacts in other teams. |
+| **Recognition and feedback** | Feedback helps on average (d = .41), but over a third of interventions lowered performance ([Kluger & DeNisi, 1996](https://doi.org/10.1037/0033-2909.119.2.254)). A 2026 review of 173 studies finds positive feedback more consistently useful (Heine, Stouten & Liden, *Journal of Organizational Behavior*, 47(2)). | Whether public praise beats private praise. | Shipped work against public thank-yous. |
+| **Fair pay and progression** | Fair outcomes and procedures go with trust and commitment ([Colquitt et al., 2001](https://doi.org/10.1037/0021-9010.86.3.425)) and with lower turnover ([Rubenstein et al., 2018](https://doi.org/10.1111/peps.12226)). | What one person will do. | Pay against the band and against colleagues with the same level and ratings, time in role. |
+| **Clear goals** | Role ambiguity goes with somewhat lower performance, r = −.21; for role conflict the link is negligible, r = −.07 ([Tubré & Collins, 2000](https://doi.org/10.1177/014920630002600104)). | The conflicting-KPI signal is closer to role conflict, so the reason to act is the board deadline, not the research. | Contradicting requests, duplicated work. |
+| **Speaking up** | Psychological safety goes with information sharing, learning and performance ([Frazier et al., 2017](https://doi.org/10.1111/peps.12183), 136 samples). | It is measured by surveys; who writes in a channel is only a rough sign of it. | Concentration of messages before and after two retros, with the yearly survey as a second source. |
+| **Skills** | Transfer of training goes with a supportive work environment ([Blume et al., 2010](https://doi.org/10.1177/0149206309352880), 89 studies). | When an unused skill is lost. | A finished course and no ticket that uses it. The app's own example of a false alarm. |
 
-| # | Domain | Core Meta-Analytic / Experimental Evidence | Key Proximal Indicators Across Sources | Ethical / Epistemic Guardrail |
-|---|--------|--------------------------------------------|----------------------------------------|-------------------------------|
-| 1 | **Psychological Safety & Voice Climate** | Edmondson (1999); Frazier et al. (2017) meta-analysis ($k = 136$, $N > 22{,}000$; strong incremental predictor of voice, learning, task performance, and creativity); Englmaier et al. (2024) field RCT ($N > 7{,}000$) showing structured needs-focused 1:1s causally raise psychological safety. | 5-year survey dip + rising dispersion; narrowing channel participation after tense retro; cancelled/skipped 1:1s. | Team-level climate signals only (`n >= 5` anonymity floor on survey comments); never infer individual "disloyalty" from quiet chat activity. |
-| 2 | **Collaborative Overload & Burnout (JD-R Model)** | Bakker & Demerouti JD-R model; Cross, Rebele & Grant (2016) (20–35% of value-added collaborations fall on 3–5% of people); Bakker burnout crossover in networks; Rubenstein et al. (2018) turnover meta-analysis. | Inbound vs. outbound collaboration skew (ONA); blocking PR/Jira dependencies; back-to-back meetings; after-hours email/chat spikes; low uninterrupted focus blocks. | Frame as *workload redistribution & system bottleneck*, never personal time-tracking or productivity policing. |
-| 3 | **Role Clarity, Groupcentric Goals & Shared Cognition** | Locke & Latham Goal-Setting Theory; Kleingeld et al. (2011) meta-analysis (groupcentric goals $d \approx 1.20$ vs. egocentric goals $d \approx -1.75$); DeChurch & Mesmer-Magnus (2010) team cognition meta-analysis ($\rho \approx .39$ performance, $\rho \approx .60$ teamwork processes). | Conflicting stakeholder email asks; diverging OKR definitions; duplicated work tickets; 5-year Role Clarity survey decline. | Surface structural ambiguity across stakeholders rather than blaming individual analysts. |
-| 4 | **Coaching, Empowerment & Regular 1:1s (Manager Mirror)** | Google Project Oxygen (#1 Coach, #2 Empower / don't micromanage); Seibert, Wang & Courtright (2011) empowerment meta-analysis ($r \approx .50$ job satisfaction, $r \approx .51$ commitment); Martin et al. (2016) LMX meta-analysis ($\rho \approx .30$ task performance, $\rho \approx .34$ OCB); Rogelberg (*Glad We Met*, *The Surprising Science of Meetings*). | Manager presence in routine non-1:1 meetings; manager CC'd on outbound report emails; uneven 1:1 completion/cancellation rates across reports. | Turn the mirror on the *manager's own calendar & email habits* first—high agency, zero surveillance of subordinates. |
-| 5 | **Organizational Justice, Pay Equity & Career Progression** | Colquitt et al. (2001) four-factor organizational justice meta-analysis (distributive, procedural, interpersonal, informational); Rubenstein et al. (2018) voluntary turnover meta-analysis; Kraimer & Seibert career support research. | Low compa-ratio relative to peers with equal performance ratings; long position tenure without promotion; stated career ambition unmatched by skip-level exposure. | Explicitly refuse black-box "Flight Risk %" scores; present objective HRIS fairness facts requiring human judgment & HRBP calibration. |
-| 6 | **Newcomer Onboarding & Socialization** | Bauer et al. (2007) socialization meta-analysis ($k = 70$: role clarity, self-efficacy, social acceptance predict performance, commitment, retention); Bauer's 4 C's (Compliance, Clarification, Culture, Connection). | Remote new hire past Day 30 with zero cross-team ONA ties; completed compliance LMS but no peer shadowing; long wait times for answers in team channels. | Focus on structural connection opportunities and manager check-ins, not assessing newcomer "cultural fit." |
-| 7 | **Task-Focused Feedback & Equitable Recognition** | Kluger & DeNisi (1996) Feedback Intervention Theory (35%+ of feedback interventions reduce performance when person-focused instead of task-focused); Heine et al. (2026) systematic review; Gallup Q12 (Harter et al. meta-analysis) on recognition & remote visibility. | Public recognition skew favoring onsite/hybrid staff on Viva Engage vs. high-impact reliability work shipped by remote staff in Jira/GitHub; stale feedback cadence. | Recommend specific, behavior/task-focused recognition (FIT) rather than automated "kudos bot" messages. |
-| 8 | **Capability Building, Skill Transfer & Bus-Factor Resilience** | Salas & Tannenbaum 7 C's (*Capability*, *Coaching*); Blume, Ford, Baldwin & Huang (2010) training transfer meta-analysis (supervisor support & opportunity to perform drive transfer, not course completion alone). | LMS course completed 6+ weeks ago with zero applied project tickets (transfer decay); critical team skill held at Level 4–5 by only one employee (bus factor = 1). | Match learning to real work & peer pairing; avoid treating LMS completion counts as competence. |
+## 2. Monitoring and the red lines
 
----
+[Ravid et al. (2023)](https://doi.org/10.1111/peps.12514) (94 samples, N = 23,461) found no evidence that electronic monitoring improves performance, and more stress whatever its form. More transparent and less invasive monitoring goes with better attitudes. Hence:
 
-## 2. Algorithmic Management & Privacy Boundaries (Ravid et al., 2020, 2023)
+- Only public channels, and email the manager sent or received. No keystrokes or screens.
+- No flight-risk, sentiment or overall score of anyone, shown or hidden.
+- No after-hours activity and no sick days. They are not in the data at all.
+- Survey results as team averages only, without spread or extremes; comment themes from at least five people.
+- Pay figures stay in the dashboard, out of email.
+- Nothing is sent or changed without the manager's approval.
 
-Meta-analytic evidence on Electronic Performance Monitoring (Ravid et al., 2023, *Personnel Psychology*) demonstrates that:
-1. Pervasive monitoring increases employee stress regardless of framing and rarely improves task performance when used punitively.
-2. Transparency, developmental purpose, and low invasiveness materially moderate employee trust and perceived procedural justice.
+## 3. Ten data sources
 
-Accordingly, **Manager Agent** enforces four explicit design guardrails visible on every alert and dashboard view:
-- **No Surveillance Telemetry:** Never reads private peer-to-peer DMs, keystrokes, screen captures, or webcam/idle telemetry.
-- **No Automated Scoring of People:** Never produces opaque "Flight Risk %" or "Individual Engagement Scores."
-- **Epistemic Humility:** Every proactive alert declares its confidence tier (`High`, `Moderate`, `Exploratory`), exact data provenance, and plausible alternative explanations/confounders.
-- **Human-in-the-Loop Execution:** The agent drafts suggested notes, calendar shifts, or agendas, but never sends messages or modifies calendars without explicit manager approval.
+1. **Manager's email**: threads sent to the manager or copying them.
+2. **Manager's calendar**: 1:1s, presence in people's working meetings, uninterrupted time.
+3. **Team chat**: public channels only.
+4. **HR records**: role, level, skills, pay and band, ratings, tenure, ambitions.
+5. **Yearly engagement survey** (2022–2026).
+6. **Learning platform**: courses, plus free articles.
+7. **Internal social network** (Viva Engage).
+8. **Work tracker** (Jira / GitHub): blocking reviews, shipments, duplicated work.
+9. **Collaboration network**: who regularly works with whom.
+10. **Team OKRs**.
 
----
-
-## 3. Data Source Architecture (10 Integrated Datasets)
-
-### Required Sources from Brief (7)
-1. **Manager's Email** (`email_threads`): thread metadata, CC ratios, response latencies, stakeholder priority emails, after-hours timestamps.
-2. **Manager's Calendar** (`calendar_events`): 1:1 attendance/cancellations, manager attendance in report-led syncs, focus blocks, back-to-back density, skip-levels.
-3. **Manager's Chat — Teams/Slack** (`chat_activity`): public team-channel activity, participation equity, unanswered context questions, after-hours bursts (strictly excluding private peer DMs).
-4. **Company HRIS** (`employees`): 8 direct reports with role, level, 6-skill proficiency matrix, salary, band midpoint & compa-ratio, bonus %, 3-year performance evaluations, company tenure, position tenure, career ambitions, work mode.
-5. **5-Year Yearly Engagement Survey (2022–2026)** (`engagement_survey`): 8 validated dimensions, team mean, min–max dispersion, company benchmark, response rate (`n`), and anonymized open-text themes (suppressed whenever `n < 5`).
-6. **Internal Learning Platform** (`learning_catalog` + `learning_records`): team course completions, skill-gap recommendations, and real verified free online articles/resources (Wikipedia, Google re:Work, open I-O psych summaries).
-7. **Internal Social Media — Viva Engage** (`social_posts`): public shoutouts, cross-team knowledge shares, org announcements, onsite vs. remote recognition balance.
-
-### Research-Identified Additions (3)
-8. **Delivery & Work Tracker — Jira / GitHub** (`delivery_metrics`): active WIP, blocking PR/review dependencies, reliability shipments, duplicated metric tickets.
-9. **Organizational Network Metadata — ONA** (`collaboration_edges`): inbound vs. outbound help-request ratios, cross-team bridge counts, newcomer integration density.
-10. **Team OKRs & Goal Alignment** (`team_goals`): shared vs. conflicting objectives, goal clarity status, owner overlap.
+A real company needs one or two of these to start. The "How it works" page lists what each one can already support, and its catch.

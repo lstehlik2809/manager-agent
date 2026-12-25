@@ -1,5 +1,5 @@
 /**
- * Instant Guest Sandbox, run entirely in the browser.
+ * The browser-only mode ("Read in the browser").
  *
  * The no-email mode needs nothing from the server: the synthetic world, the
  * detector and the email renderer are shared, deterministic code. Running it
@@ -9,7 +9,7 @@
  * State lives in localStorage, so a sandbox link opens only in the browser that
  * started it. Mirrors the server's session logic in src/worker/index.ts.
  */
-import { buildFollowUps, buildWorldForSession, computeDomainHealth, detectSignalsUpToDay } from "../shared/detector";
+import { buildBrief } from "../shared/detector";
 import { renderDailyEmail } from "../shared/emailRenderer";
 import type { ActionType, EmailLogItem, RecordedAction, SessionSnapshot, SessionStatus } from "../shared/types";
 
@@ -78,14 +78,14 @@ function load(token: string): LocalSandboxState {
 }
 
 function sendDayEmail(state: LocalSandboxState, day: number): void {
-  const world = buildWorldForSession(state.managerName, day, state.actions);
-  const daySignals = detectSignalsUpToDay(world, state.actions, day).filter((s) => s.day === day);
+  const { world, signals, followUps, heldBack } = buildBrief(state.managerName, day, state.actions);
   const origin = window.location.origin;
   const rendered = renderDailyEmail({
     world,
     day,
-    daySignals,
-    followUps: buildFollowUps(world, state.actions, day),
+    daySignals: signals.filter((s) => s.day === day),
+    followUps,
+    heldBackCount: heldBack.length,
     dashboardUrl: `${origin}/s/${state.token}`,
     unsubscribeUrl: `${origin}/`,
     cadenceLabel: CADENCE_LABEL,
@@ -112,9 +112,6 @@ function sendDayEmail(state: LocalSandboxState, day: number): void {
 
 function buildSnapshot(state: LocalSandboxState): SessionSnapshot {
   const { actions, currentDay, managerName } = state;
-  // Baseline = the start of the quarter (Week 1) before any decision.
-  const baseWorld = buildWorldForSession(managerName, 1, []);
-  const world = buildWorldForSession(managerName, currentDay, actions);
 
   return {
     session: {
@@ -129,11 +126,8 @@ function buildSnapshot(state: LocalSandboxState): SessionSnapshot {
       nextSendAt: null,
       lastSentAt: state.lastSentAt,
     },
-    world,
-    signals: detectSignalsUpToDay(world, actions, currentDay),
+    ...buildBrief(managerName, currentDay, actions),
     actions,
-    domainHealth: computeDomainHealth(baseWorld, world, actions),
-    followUps: buildFollowUps(world, actions, currentDay),
     // Newest first, as the server returns them.
     emails: [...state.emails].sort((a, b) => b.day - a.day || b.sentAt.localeCompare(a.sentAt)),
     systemCapabilities: { realEmailConfigured: false, emailProviderName: "In-App Simulated Inbox" },

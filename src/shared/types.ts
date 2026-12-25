@@ -2,7 +2,8 @@ export type CadenceMode = "5day" | "1day" | "sandbox";
 export type SessionStatus = "active" | "completed" | "unsubscribed";
 export type ActionType = "approve" | "adapt" | "snooze" | "dismiss";
 export type ConfidenceLevel = "high" | "moderate" | "exploratory";
-export type SignalSeverity = "attention" | "watch" | "positive";
+/** "agreed": a step was chosen but cannot have had an effect yet. */
+export type SignalSeverity = "attention" | "watch" | "agreed" | "positive";
 
 export type DataSourceId =
   | "email"
@@ -61,7 +62,6 @@ export interface EmailThreadRecord {
   cc: string[];
   subject: string;
   snippet: string;
-  sentAfterHours: boolean;
   responseLatencyHours: number;
   managerCcFlag: boolean;
   tags: string[];
@@ -95,8 +95,6 @@ export interface ChatActivityRecord {
   employeeName: string;
   publicChannelMessages30d: number;
   voiceSharePct: number;
-  afterHoursHoursPerWeek: number;
-  afterHoursDeltaPct: number;
   unansweredQuestionsWaitHoursAvg: number;
   inboundHelpMentions30d: number;
   outboundHelpMentions30d: number;
@@ -117,8 +115,6 @@ export interface SurveyDimensionYear {
   dimension: string;
   domainId: DomainId | "overall_engagement";
   teamMean: number;
-  /** Standard deviation of individual scores. Min/max are not exposed: with n < 10 they reveal one person's answer. */
-  teamSd: number;
   companyBenchmark: number;
   respondents: number;
   teamSize: number;
@@ -210,6 +206,8 @@ export interface MetricTrend {
   reference?: { label: string; value: number };
   /** Quarter week in which the manager's decision started to take effect, if any. */
   decisionWeek?: number;
+  /** What the same metric would have done without the step, from the week it started. Only a simulator knows this. */
+  withoutStep?: Array<{ week: number; value: number }>;
 }
 
 export interface WorldState {
@@ -252,9 +250,23 @@ export interface SignalEvidenceItem {
 export interface SignalResearchBasis {
   citation: string;
   finding: string;
-  effectSize: string;
-  resourceUrl: string;
-  resourceTitle: string;
+  /** What the study does not tell you about this case. */
+  limit: string;
+}
+
+/**
+ * Why a number is worth a manager's attention. A signal has to answer all four before it is raised;
+ * a weak answer is stated as such and lowers the confidence.
+ */
+export interface SignalReasons {
+  /** Several sources pointing the same way. */
+  sources: string;
+  /** A fair comparison. */
+  comparison: string;
+  /** A pattern that holds, not a one-off. */
+  duration: string;
+  /** Why this week. */
+  timing: string;
 }
 
 export interface SignalActionOption {
@@ -264,7 +276,6 @@ export interface SignalActionOption {
   description: string;
   draftTitle?: string;
   draftBody?: string;
-  expectedLeadingEffect: string;
 }
 
 export interface ProactiveSignal {
@@ -273,17 +284,17 @@ export interface ProactiveSignal {
   domainId: DomainId;
   domainLabel: string;
   severity: SignalSeverity;
+  /** Replaces the default label of the severity, e.g. "False alarm". */
+  statusLabel?: string;
   confidence: ConfidenceLevel;
   confidenceRationale: string;
   title: string;
   /** Email-safe title/summary for sensitive signals (e.g. pay): full detail stays in the dashboard. */
   emailTitle?: string;
   emailSummary?: string;
-  headlineStat: string;
   summary: string;
+  reasons?: SignalReasons;
   whyItMatters: string;
-  affectedPeople: string[];
-  sourcesUsed: DataSourceId[];
   evidence: SignalEvidenceItem[];
   alternativeExplanations: string[];
   privacyGuardrail: string;
@@ -304,6 +315,23 @@ export interface FollowUpItem {
   line: string;
   decision: string;
   tone: "better" | "worse" | "steady";
+  /** Replaces the default label of the tone, e.g. "Too early to tell". */
+  label?: string;
+}
+
+/** Something the agent noticed and deliberately did not raise. */
+export interface HeldBackItem {
+  noticed: string;
+  reason: string;
+}
+
+/** One line of the quarter review: before/after next to what would have happened anyway. */
+export interface ReviewRow {
+  signalId: string;
+  trendId: string;
+  topic: string;
+  acted: boolean;
+  text: string;
 }
 
 export interface RecordedAction {
@@ -314,18 +342,6 @@ export interface RecordedAction {
   actionLabel: string;
   customNote?: string | null;
   createdAt: string;
-}
-
-export interface DomainHealthSummary {
-  domainId: DomainId;
-  label: string;
-  baselineScore: number; // 0–100 leading indicator index
-  currentScore: number; // 0–100
-  delta: number;
-  status: "healthy" | "watch" | "attention";
-  primaryMetricLabel: string;
-  primaryMetricValue: string;
-  laggingCaveat: string;
 }
 
 export interface EmailLogItem {
@@ -358,8 +374,9 @@ export interface SessionSnapshot {
   world: WorldState;
   signals: ProactiveSignal[];
   actions: RecordedAction[];
-  domainHealth: DomainHealthSummary[];
   followUps: FollowUpItem[];
+  heldBack: HeldBackItem[];
+  review: ReviewRow[];
   emails: EmailLogItem[];
   systemCapabilities: {
     realEmailConfigured: boolean;

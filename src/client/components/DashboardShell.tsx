@@ -2,15 +2,14 @@ import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { FastForward, RotateCcw, UserX } from "lucide-react";
 import { CHECKPOINTS, weekOfCheckpoint } from "../../shared/timeline";
 import type { ActionType, DataSourceId, SessionSnapshot } from "../../shared/types";
-import { AgentInboxView } from "./AgentInboxView";
 import { DataExplorerView } from "./DataExplorerView";
 import { Drawer } from "./Drawer";
+import { InboxView } from "./InboxView";
 import { ScienceView } from "./ScienceView";
 import { TeamSignalsView } from "./TeamSignalsView";
 import { TodayBriefView } from "./TodayBriefView";
 
-type TabId = "today" | "team" | "how";
-type DrawerId = "data" | "emails" | null;
+type TabId = "inbox" | "today" | "team" | "how";
 
 interface DashboardShellProps {
   snapshot: SessionSnapshot;
@@ -20,7 +19,6 @@ interface DashboardShellProps {
     actionId: string;
     actionType: ActionType;
     actionLabel: string;
-    customNote?: string;
   }) => Promise<void>;
   onAdvanceDay: (sendRealEmail: boolean) => Promise<void>;
   onReset: () => Promise<void>;
@@ -28,11 +26,11 @@ interface DashboardShellProps {
   onLeaveToHome: () => void;
 }
 
-function readInitialLink(currentDay: number): { day: number; signalId: string | null } {
+function readInitialLink(currentDay: number): { day: number; signalId: string | null; linked: boolean } {
   const params = new URLSearchParams(window.location.search);
   const qDay = Number(params.get("day"));
   const day = Number.isInteger(qDay) && qDay >= 1 && qDay <= currentDay ? qDay : currentDay;
-  return { day, signalId: params.get("signal") };
+  return { day, signalId: params.get("signal"), linked: params.has("signal") || params.has("day") };
 }
 
 export function DashboardShell({
@@ -44,19 +42,21 @@ export function DashboardShell({
   onLeaveToHome,
 }: DashboardShellProps) {
   const { session, world, signals, actions, emails } = snapshot;
+  // Without real email the in-app inbox is where a brief arrives. Whoever comes from a real email has already read it.
+  const arrivalTab: TabId = session.realEmailEnabled ? "today" : "inbox";
 
   const [initialLink] = useState(() => readInitialLink(session.currentDay));
-  const [activeTab, setActiveTab] = useState<TabId>("today");
+  const [activeTab, setActiveTab] = useState<TabId>(initialLink.linked ? "today" : arrivalTab);
   const [selectedDay, setSelectedDay] = useState<number>(initialLink.day);
   const [focusSignalId, setFocusSignalId] = useState<string | null>(initialLink.signalId);
-  const [drawer, setDrawer] = useState<DrawerId>(null);
+  const [dataOpen, setDataOpen] = useState(false);
   const [activeSource, setActiveSource] = useState<DataSourceId>("hris");
   const [busyActionSignalId, setBusyActionSignalId] = useState<string | null>(null);
   const [advancing, setAdvancing] = useState(false);
   const [sendRealOnAdvance, setSendRealOnAdvance] = useState<boolean>(session.realEmailEnabled);
   const [bannerMessage, setBannerMessage] = useState<string | null>(null);
 
-  const closeDrawer = useCallback(() => setDrawer(null), []);
+  const closeData = useCallback(() => setDataOpen(false), []);
 
   // A new week or tab starts at the top of the page. When a specific signal is
   // being opened (email deep link, "This quarter" list), TodayBriefView scrolls
@@ -78,10 +78,10 @@ export function DashboardShell({
       await onAdvanceDay(sendRealOnAdvance);
       setSelectedDay(targetDay);
       setFocusSignalId(null);
-      setActiveTab("today");
-      setBannerMessage(
-        `Week ${weekOfCheckpoint(targetDay)} is here.${sendRealOnAdvance && session.realEmailEnabled ? " The brief is also on its way to your inbox." : ""}`
-      );
+      setActiveTab(arrivalTab);
+      if (sendRealOnAdvance && session.realEmailEnabled) {
+        setBannerMessage(`Week ${weekOfCheckpoint(targetDay)} is here. The brief is also on its way to your inbox.`);
+      }
     } catch (err) {
       setBannerMessage(err instanceof Error ? err.message : "Could not move to the next brief.");
     } finally {
@@ -95,7 +95,6 @@ export function DashboardShell({
     actionId: string;
     actionType: ActionType;
     actionLabel: string;
-    customNote?: string;
   }) => {
     setBusyActionSignalId(params.signalId);
     setBannerMessage(null);
@@ -111,7 +110,7 @@ export function DashboardShell({
     await onReset();
     setSelectedDay(1);
     setFocusSignalId(null);
-    setActiveTab("today");
+    setActiveTab(arrivalTab);
     setBannerMessage("Back to Week 1. Try different decisions and see how the quarter changes.");
   };
 
@@ -122,7 +121,7 @@ export function DashboardShell({
 
   const openSource = (src: DataSourceId) => {
     setActiveSource(src);
-    setDrawer("data");
+    setDataOpen(true);
   };
 
   const goToSignal = (day: number, signalId: string) => {
@@ -131,8 +130,15 @@ export function DashboardShell({
     setActiveTab("today");
   };
 
+  const goToDay = (day: number) => {
+    setSelectedDay(day);
+    setFocusSignalId(null);
+    setActiveTab("today");
+  };
+
   const tabs: Array<{ id: TabId; label: string }> = [
-    { id: "today", label: "Today" },
+    { id: "inbox", label: "Inbox" },
+    { id: "today", label: "Brief" },
     { id: "team", label: "Team" },
     { id: "how", label: "How it works" },
   ];
@@ -172,7 +178,7 @@ export function DashboardShell({
                     onClick={() => {
                       setSelectedDay(d);
                       setFocusSignalId(null);
-                      setActiveTab("today");
+                      if (activeTab !== "inbox") setActiveTab("today");
                     }}
                   >
                     Wk {week}
@@ -241,6 +247,17 @@ export function DashboardShell({
           </div>
         )}
 
+        {activeTab === "inbox" && (
+          <InboxView
+            world={world}
+            emails={emails}
+            selectedDay={selectedDay}
+            emailMasked={session.emailMasked}
+            onGoToSignal={goToSignal}
+            onGoToDay={goToDay}
+          />
+        )}
+
         {activeTab === "today" && (
           <TodayBriefView
             world={world}
@@ -248,34 +265,30 @@ export function DashboardShell({
             selectedDay={selectedDay}
             focusSignalId={focusSignalId}
             signals={signals}
-            followUps={snapshot.followUps ?? []}
+            followUps={snapshot.followUps}
+            heldBack={snapshot.heldBack}
+            review={snapshot.review}
             actions={actions}
             busyActionSignalId={busyActionSignalId}
-            emailCount={emails.length}
+            advancing={advancing}
             onTakeAction={handleAction}
             onOpenSource={openSource}
-            onOpenEmails={() => setDrawer("emails")}
             onGoToSignal={goToSignal}
+            onGoToDay={goToDay}
+            onAdvance={handleAdvance}
+            onReset={handleReset}
           />
         )}
 
         {activeTab === "team" && <TeamSignalsView world={world} />}
 
         {activeTab === "how" && (
-          <ScienceView onOpenData={() => openSource("hris")} onOpenEmails={() => setDrawer("emails")} />
+          <ScienceView onOpenData={() => openSource("hris")} />
         )}
       </main>
 
-      <Drawer open={drawer === "data"} title="Source data" onClose={closeDrawer}>
+      <Drawer open={dataOpen} title="Source data" onClose={closeData}>
         <DataExplorerView world={world} activeSource={activeSource} onSelectSource={setActiveSource} />
-      </Drawer>
-
-      <Drawer open={drawer === "emails"} title="Emails Manager Agent sent you" onClose={closeDrawer}>
-        <AgentInboxView
-          emails={emails}
-          realEmailEnabled={session.realEmailEnabled}
-          emailMasked={session.emailMasked}
-        />
       </Drawer>
     </div>
   );

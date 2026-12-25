@@ -1,185 +1,243 @@
-import { ExternalLink } from "lucide-react";
+import { ARTICLE_URL } from "../links";
 
-const CITATIONS = [
+const CHECKS = [
+  ["Do several sources agree?", "One source can always have a dull explanation. A nudge resting on a single source is marked “Not sure”."],
+  ["Compared with what?", "The team median, an even split, or the person's own past. Never an invented target."],
+  ["Has it lasted?", "The two people who dominate the team channel show up in the data in December. You hear about them in February, after a second retro."],
+  ["Why this week?", "A pay gap matters most while calibration is still open."],
+  ["Is there one small step?", "If the manager cannot do anything about it, it stays out of the inbox."],
+];
+
+const START_SMALL = [
   {
-    domain: "Psychological Safety & Voice",
-    authors: "Edmondson (1999); Frazier et al. (2017); Englmaier et al. (2024)",
-    evidence:
-      "Frazier et al. (k = 136, N > 22,000) established incremental validity over general engagement for voice, learning, task performance, and creativity. Englmaier et al. (field RCT, N > 7,000) proved needs-focused regular 1:1s causally raise psychological safety.",
-    study: { label: "Frazier et al. (2017)", url: "https://doi.org/10.1111/peps.12183" },
+    source: "Your own calendar",
+    nudge: "“You cancelled two of four 1:1s with Hannah this month.”",
+    catch: "Shows your habits, not your reasons. Still the best place to start: it is about you, and you can check it yourself.",
   },
   {
-    domain: "Collaborative Overload & Burnout (JD-R)",
-    authors: "Bakker & Demerouti (JD-R); Cross, Rebele & Grant (2016); Rubenstein et al. (2018)",
-    evidence:
-      "Chronic job demands drive exhaustion and burnout crossover across collaboration networks. Cross et al. found 20–35% of value-added collaborations concentrate on just 3–5% of employees.",
-    study: { label: "Bakker & Demerouti (2007)", url: "https://doi.org/10.1108/02683940710733115" },
+    source: "HR records",
+    nudge: "“Three years of top ratings, low in the pay band, and calibration closes in 11 days.”",
+    catch: "Pay bands go out of date. HR has to be in the loop.",
   },
   {
-    domain: "Groupcentric Goals & Shared Cognition",
-    authors: "Locke & Latham; Kleingeld et al. (2011); DeChurch & Mesmer-Magnus (2010)",
-    evidence:
-      "Specific, groupcentric goals strongly lift team performance (d ≈ +1.20), whereas competing egocentric/siloed targets depress it (d ≈ −1.75). Shared team cognition predicts performance (ρ ≈ .39) and teamwork behaviors (ρ ≈ .60).",
-    study: { label: "Kleingeld et al. (2011)", url: "https://doi.org/10.1037/a0024315" },
+    source: "Jira / GitHub",
+    nudge: "“Almost half of the reviews that block others wait on one person.”",
+    catch: "Work without a ticket is invisible, and tickets are not effort. This is where Samir's false alarm comes from.",
   },
   {
-    domain: "Coaching, Empowerment & LMX",
-    authors: "Google Project Oxygen; Seibert, Wang & Courtright (2011); Martin et al. (2016); Rogelberg",
-    evidence:
-      "Psychological empowerment correlates strongly with satisfaction (r ≈ .50) and commitment (r ≈ .51). High-quality LMX predicts task performance (ρ ≈ .30) and citizenship (ρ ≈ .34). Effective 1:1s anchor trust and autonomy.",
-    study: { label: "Seibert et al. (2011)", url: "https://doi.org/10.1037/a0022676" },
+    source: "Public channels",
+    nudge: "“Your new colleague waits 19 hours for an answer.”",
+    catch: "Calls and corridor chats are missing. Tell people what is being counted before you count it.",
   },
   {
-    domain: "Organizational Justice & Retention",
-    authors: "Colquitt et al. (2001); Rubenstein et al. (2018)",
-    evidence:
-      "Distributive, procedural, interpersonal, and informational justice each explain unique variance in trust, commitment, performance, and voluntary turnover.",
-    study: { label: "Colquitt et al. (2001)", url: "https://doi.org/10.1037/0021-9010.86.3.425" },
-  },
-  {
-    domain: "Newcomer Onboarding & Socialization",
-    authors: "Bauer, Bodner, Erdogan, Truxillo & Tucker (2007) Meta-Analysis (k = 70)",
-    evidence:
-      "Role clarity, self-efficacy, and social acceptance (Bauer's 4 C's: Compliance, Clarification, Culture, Connection) mediate onboarding into higher performance and lower early attrition.",
-    study: { label: "Bauer et al. (2007)", url: "https://doi.org/10.1037/0021-9010.92.3.707" },
-  },
-  {
-    domain: "Task-Focused Feedback & Recognition",
-    authors: "Kluger & DeNisi (1996); Heine et al. (2026); Harter et al. (Gallup Q12)",
-    evidence:
-      "Over 35% of poorly framed feedback interventions reduce performance when directed at the self rather than task execution; specific, behavior-anchored positive feedback counters remote invisibility.",
-    study: { label: "Kluger & DeNisi (1996)", url: "https://doi.org/10.1037/0033-2909.119.2.254" },
-  },
-  {
-    domain: "Capability Building & Training Transfer",
-    authors: "Blume, Ford, Baldwin & Huang (2010); Salas & Tannenbaum (7 C's)",
-    evidence:
-      "Formal training fails to transfer without supervisor support and timely opportunity to perform on real work.",
-    study: { label: "Blume et al. (2010)", url: "https://doi.org/10.1177/0149206309352880" },
+    source: "Yearly survey",
+    nudge: "“Fewer people feel safe to speak up than two years ago.”",
+    catch: "Slow, and shaky in a team of eight. Good as a second source, weak as the only one.",
   },
 ];
 
 const RED_LINES = [
+  ["No private messages, keystrokes or screens.", "Only public channels, and email you sent or received yourself."],
+  ["No hidden scores.", "No flight risk, no sentiment, no overall rating of anyone. You see the same numbers the agent used."],
+  ["No after-hours activity and no sick days.", "Not even as a hint. When someone is online is their business."],
+  ["No survey details that could point to one person.", "Themes need at least five people. Lowest and highest scores and their spread are not shown."],
+  ["No pay figures in email.", "They stay in the dashboard."],
+  ["Nothing sent without you.", "Drafts for sensitive talks come as talking points, because an agent should not write your empathy for you."],
+];
+
+const RESEARCH = [
   {
-    title: "No reading of private messages, keystrokes or screens",
-    detail:
-      "Ravid et al.'s (2023) meta-analysis of Electronic Performance Monitoring shows intrusive surveillance universally increases stress without reliably lifting performance.",
+    area: "Workload",
+    found: "20–35% of valuable collaboration comes from 3–5% of people.",
+    limit: "Shows that bottlenecks are common, not that a particular person is one.",
+    study: "Cross, Rebele & Grant (2016)",
+    url: "https://hbr.org/2016/01/collaborative-overload",
   },
   {
-    title: "No hidden scores such as \"flight risk\" or personal sentiment",
-    detail:
-      "Scoring people secretly invites confirmation bias and destroys procedural justice. Manager Agent surfaces transparent structural facts (e.g., compa-ratio vs. peer median, tenure, skip-levels) instead.",
+    area: "Autonomy",
+    found: "People who feel empowered, autonomy included, report higher satisfaction and commitment, and lower strain.",
+    limit: "Mostly correlations between survey answers.",
+    study: "Seibert, Wang & Courtright (2011)",
+    url: "https://doi.org/10.1037/a0022676",
   },
   {
-    title: "No personal-life details in briefs",
-    detail:
-      "When someone is online is shown only as a direction of change, never as hours or a team ranking. Sickness, leave and internal job applications are never used as signals, and pay figures stay in the dashboard, out of email.",
+    area: "Onboarding",
+    found: "Role clarity, confidence and feeling accepted go with better performance and lower turnover (70 samples).",
+    limit: "Does not say how long is too long to wait for an answer.",
+    study: "Bauer et al. (2007)",
+    url: "https://doi.org/10.1037/0021-9010.92.3.707",
   },
   {
-    title: "No messages sent or meetings changed without your approval",
-    detail:
-      "Every suggested Slack note, Viva Engage post, or HRBP calibration draft requires explicit human review and approval. Apologies and check-ins come as talking points for you to say in your own words: an agent prepares better judgment, never impersonates empathy.",
+    area: "Feedback",
+    found: "Feedback helps on average, but more than a third of interventions made performance worse.",
+    limit: "Says nothing about public against private praise.",
+    study: "Kluger & DeNisi (1996)",
+    url: "https://doi.org/10.1037/0033-2909.119.2.254",
   },
   {
-    title: "No survey result from fewer than 5 people, and no false certainty",
-    detail:
-      "Survey comments from fewer than 5 people are hidden, and individual lowest or highest scores are never shown. Every signal states its confidence tier, plausible confounders, and leading-vs-lagging caveats to guard against Goodhart's Law.",
+    area: "Fair pay",
+    found: "Fair outcomes and fair procedures both go with more trust and commitment.",
+    limit: "Describes groups. It does not predict what one person will do.",
+    study: "Colquitt et al. (2001)",
+    url: "https://doi.org/10.1037/0021-9010.86.3.425",
+  },
+  {
+    area: "Clear goals",
+    found: "Unclear expectations go with somewhat lower performance (r ≈ −.21).",
+    limit: "For conflicting demands the link was close to zero (r ≈ −.07).",
+    study: "Tubre & Collins (2000)",
+    url: "https://doi.org/10.1177/014920630002600104",
+  },
+  {
+    area: "Speaking up",
+    found: "Psychological safety goes with information sharing, learning and performance (136 samples).",
+    limit: "Measured by surveys. Message counts are only a rough sign of it.",
+    study: "Frazier et al. (2017)",
+    url: "https://doi.org/10.1111/peps.12183",
+  },
+  {
+    area: "1:1s",
+    found: "In a field experiment, 1:1s about what people need raised psychological safety.",
+    limit: "One healthcare company, and still a working paper.",
+    study: "Castro, Englmaier & Guadalupe",
+    url: "https://doi.org/10.2139/ssrn.4141538",
+  },
+  {
+    area: "Skills",
+    found: "People use what they learned more when their work environment supports it (89 studies).",
+    limit: "Does not say when an unused skill is lost.",
+    study: "Blume et al. (2010)",
+    url: "https://doi.org/10.1177/0149206309352880",
+  },
+  {
+    area: "Monitoring",
+    found: "No evidence that electronic monitoring improves performance, and it goes with more stress (94 samples).",
+    limit: "The reason for the red lines above.",
+    study: "Ravid et al. (2023)",
+    url: "https://doi.org/10.1111/peps.12514",
   },
 ];
 
-const SOURCES = [
-  "Your email",
-  "Your calendar",
-  "Team chat (public channels only)",
-  "HRIS: skills, pay, ratings, tenure, ambitions",
-  "5 years of engagement surveys",
-  "Learning platform",
-  "Internal social (Viva Engage)",
-  "Jira / GitHub delivery data",
-  "Collaboration network (who works with whom)",
-  "Team OKRs",
-];
-
-export function ScienceView({ onOpenData, onOpenEmails }: { onOpenData: () => void; onOpenEmails: () => void }) {
+export function ScienceView({ onOpenData }: { onOpenData: () => void }) {
   return (
     <div className="how-page">
       <header className="page-head">
-        <h1 className="page-title">How Manager Agent works</h1>
+        <h1 className="page-title">How it works</h1>
         <p className="page-lead">
-          A simulated background agent for managers. It looks for patterns that research links to how well
-          teams work, and suggests one small next step. You decide what happens.
+          Counts, shares, averages and trends. The work is in choosing which of them deserve a manager&apos;s attention.
         </p>
       </header>
 
       <section className="plain-section">
-        <h2 className="section-title">What it reads</h2>
-        <ul className="source-list">
-          {SOURCES.map((src) => (
-            <li key={src}>{src}</li>
+        <h2 className="section-title">Five questions before it writes to you</h2>
+        <dl className="check-list">
+          {CHECKS.map(([q, a]) => (
+            <div key={q}>
+              <dt>{q}</dt>
+              <dd>{a}</dd>
+            </div>
           ))}
-        </ul>
+        </dl>
+        <button type="button" className="btn btn-secondary btn-sm" onClick={onOpenData}>
+          Browse the source data
+        </button>
+      </section>
+
+      <section className="plain-section">
+        <h2 className="section-title">You do not need ten sources</h2>
         <p className="section-note">
-          The simulator compresses one quarter into five briefs (Weeks 1, 3, 6, 9 and 12) for a fictional team.
-          Each brief&apos;s topics are fixed, and each arrives when a real agent could first be confident about
-          it: fast signals such as review load early, slow ones such as who speaks up only after a pattern
-          has held for weeks. The numbers, follow-ups and the quarter review change with your decisions: steps
-          you approve improve things over the following weeks, problems left alone drift, and some missed
-          deadlines cannot be undone. Every number is computed from the simulated data, so you can check it.
-          No AI model runs per visitor.
+          This fictional company has ten sources in good order. Most real ones do not, and one or two are enough to begin.
         </p>
-        <div className="button-row">
-          <button type="button" className="btn btn-secondary btn-sm" onClick={onOpenData}>
-            Browse the source data
-          </button>
-          <button type="button" className="btn btn-ghost btn-sm" onClick={onOpenEmails}>
-            See the emails
-          </button>
+        <div className="data-table-wrap">
+          <table className="data-table stack-table">
+            <thead>
+              <tr>
+                <th>If all you have is…</th>
+                <th>…you can already send</th>
+                <th>The catch</th>
+              </tr>
+            </thead>
+            <tbody>
+              {START_SMALL.map((r) => (
+                <tr key={r.source}>
+                  <td>
+                    <strong>{r.source}</strong>
+                  </td>
+                  <td>{r.nudge}</td>
+                  <td>{r.catch}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       </section>
 
       <section className="plain-section">
         <h2 className="section-title">What it will not do</h2>
         <ul className="rule-list">
-          {RED_LINES.map((r) => (
-            <li key={r.title}>
-              <strong>{r.title}.</strong> {r.detail}
+          {RED_LINES.map(([title, detail]) => (
+            <li key={title}>
+              <strong>{title}</strong> {detail}
             </li>
           ))}
         </ul>
       </section>
 
       <section className="plain-section">
-        <h2 className="section-title">The research behind each area</h2>
+        <h2 className="section-title">What this simulation simplifies</h2>
+        <ul className="rule-list">
+          <li>
+            <strong>The topics are written in advance.</strong> The numbers, texts and outcomes react to your decisions, but every
+            visitor gets the same eight nudges. No AI model runs in the background.
+          </li>
+          <li>
+            <strong>The effects are assumptions.</strong> How fast a queue shrinks after your step is our guess, not a research
+            finding.
+          </li>
+          <li>
+            <strong>The data are clean.</strong> In a real company, getting there is most of the work.
+          </li>
+          <li>
+            <strong>It knows what would have happened without you.</strong> The review in Week 12 shows it. A real company never
+            sees that line and has to compare similar teams instead.
+          </li>
+        </ul>
+        <p className="section-note">
+          More in{" "}
+          <a href={ARTICLE_URL} target="_blank" rel="noreferrer">
+            the article
+          </a>
+          .
+        </p>
+      </section>
+
+      <section className="plain-section">
+        <h2 className="section-title">Research, and what it does not tell you</h2>
+        <p className="section-note">
+          Research says which patterns are worth looking at. It cannot tell you what is going on with one person in your team.
+        </p>
         <div className="data-table-wrap">
-          <table className="data-table research-table">
+          <table className="data-table stack-table">
             <thead>
               <tr>
                 <th>Area</th>
-                <th>What the research found</th>
-                <th>
-                  Key study
-                </th>
+                <th>What was found</th>
+                <th>What it does not tell you</th>
               </tr>
             </thead>
             <tbody>
-              {CITATIONS.map((c) => (
-                <tr key={c.domain}>
+              {RESEARCH.map((r) => (
+                <tr key={r.area}>
                   <td>
-                    <strong>{c.domain}</strong>
-                    <span className="cell-sub">{c.authors}</span>
+                    <strong>{r.area}</strong>
+                    <span className="cell-sub">
+                      <a href={r.url} target="_blank" rel="noreferrer">
+                        {r.study}
+                      </a>
+                    </span>
                   </td>
-                  <td>{c.evidence}</td>
-                  <td>
-                    <a
-                      href={c.study.url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-link"
-                      aria-label={`Read the study: ${c.study.label} (opens in a new tab)`}
-                    >
-                      {c.study.label} <ExternalLink size={12} aria-hidden="true" />
-                    </a>
-                  </td>
+                  <td>{r.found}</td>
+                  <td>{r.limit}</td>
                 </tr>
               ))}
             </tbody>

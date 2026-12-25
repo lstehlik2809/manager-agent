@@ -1,5 +1,5 @@
 import { getCheckpoint, QUARTER_WEEKS } from "./timeline";
-import type { FollowUpItem, MetricTrend, ProactiveSignal, WorldState } from "./types";
+import type { FollowUpItem, ProactiveSignal, WorldState } from "./types";
 
 function escapeHtml(text: string): string {
   return text
@@ -12,49 +12,44 @@ function escapeHtml(text: string): string {
 
 const DAY_SUBJECTS: Record<number, { subject: string; preheader: string }> = {
   1: {
-    subject: "Week 1 manager brief: Priya's workload and your calendar mirror",
-    preheader: "Two quiet team patterns at the start of the quarter.",
+    subject: "Week 1 brief: Priya's review queue, and your own calendar",
+    preheader: "Two things worth a look before the holidays.",
   },
   2: {
-    subject: "Week 3 manager brief: remote onboarding and unseen reliability work",
-    preheader: "David is at Day 42 with no cross-team ties, Mei-Ling's shipments go unseen, and what changed since Week 1.",
+    subject: "Week 3 brief: David's slow start, and work nobody noticed",
+    preheader: "Two things worth your attention, and what happened since Week 1.",
   },
   3: {
-    subject: "Week 6 manager brief: a fairness check before calibration and a KPI conflict",
-    preheader: "A pay-fairness check 11 days before the Jan 22 calibration, and diverging Product/Finance asks.",
+    subject: "Week 6 brief: a fairness check before 22 January, and two versions of one number",
+    preheader: "One deadline in 11 days, one thing Manager Agent is not sure about.",
   },
   4: {
-    subject: "Week 9 manager brief: what the 3.6 survey average is hiding",
-    preheader: "Two retros, the same pattern in who speaks up, and Samir's skill-transfer window.",
+    subject: "Week 9 brief: who speaks up, and a course that may be going unused",
+    preheader: "One slow pattern that has now lasted, and one guess.",
   },
   5: {
-    subject: "Week 12 manager brief: your quarter review",
-    preheader: "What moved, what got worse while it waited, and what takes longer than a quarter.",
+    subject: "Week 12 brief: what changed, what didn't, and one false alarm",
+    preheader: "Your quarter in one page.",
   },
 };
-
-/** "11 weeks ago: 2.4 · 5 weeks ago: 3.6 · now: 6.2 h/wk (team median 1.1)" */
-export function describeTrend(t: MetricTrend, currentWeek: number): string {
-  const pts = t.points;
-  if (pts.length === 0) return "";
-  const picks = [pts[0], pts[Math.floor((pts.length - 1) / 2)], pts[pts.length - 1]].filter(
-    (p, i, arr) => arr.findIndex((q) => q.week === p.week) === i
-  );
-  const fmt = (v: number) => v.toFixed(t.decimals);
-  const unit = t.unit === "%" ? "%" : ` ${t.unit}`;
-  const when = (week: number) => {
-    const ago = currentWeek - week;
-    return ago === 0 ? "now" : ago === 1 ? "1 week ago" : `${ago} weeks ago`;
-  };
-  const series = picks.map((p) => `${when(p.week)}: ${fmt(p.value)}${unit}`).join(" · ");
-  const ref = t.reference ? ` (${t.reference.label}: ${fmt(t.reference.value)}${unit})` : "";
-  return `${series}${ref}`;
-}
 
 const TONE: Record<FollowUpItem["tone"], { label: string; color: string; order: number }> = {
   worse: { label: "Worse", color: "#C0392B", order: 0 },
   better: { label: "Better", color: "#0B7A2B", order: 1 },
-  steady: { label: "No change", color: "#44516A", order: 2 },
+  steady: { label: "No clear change", color: "#44516A", order: 2 },
+};
+
+const SEVERITY: Record<ProactiveSignal["severity"], { label: string; color: string }> = {
+  attention: { label: "Needs attention", color: "#C0392B" },
+  watch: { label: "Worth watching", color: "#B45309" },
+  agreed: { label: "Step agreed", color: "#2160C4" },
+  positive: { label: "Improving", color: "#0B7A2B" },
+};
+
+const CONFIDENCE: Record<ProactiveSignal["confidence"], string> = {
+  high: "Fairly sure",
+  moderate: "Somewhat sure",
+  exploratory: "Not sure, so ask first",
 };
 
 export interface RenderedEmail {
@@ -69,6 +64,7 @@ export function renderDailyEmail(params: {
   day: number;
   daySignals: ProactiveSignal[];
   followUps?: FollowUpItem[];
+  heldBackCount?: number;
   dashboardUrl: string;
   unsubscribeUrl: string;
   cadenceLabel: string;
@@ -77,8 +73,8 @@ export function renderDailyEmail(params: {
   const checkpoint = getCheckpoint(day);
   const meta = {
     ...(DAY_SUBJECTS[checkpoint.index] ?? {
-      subject: `Week ${checkpoint.week} manager brief from Manager Agent`,
-      preheader: "Cross-source evidence and suggested human-in-the-loop actions.",
+      subject: `Week ${checkpoint.week} brief from Manager Agent`,
+      preheader: "What is worth your attention this week.",
     }),
     kicker: `Week ${checkpoint.week} of ${QUARTER_WEEKS} · ${checkpoint.dateLabel} · brief ${checkpoint.index} of 5`,
   };
@@ -88,26 +84,27 @@ export function renderDailyEmail(params: {
   const followLimit = checkpoint.index >= 5 ? followUps.length : 4;
   const shownFollowUps = followUps.slice(0, followLimit);
   const hiddenFollowUps = followUps.length - shownFollowUps.length;
-  const trendFor = (sig: ProactiveSignal) =>
-    sig.trendId ? world.metricTrends.find((t) => t.id === sig.trendId) : undefined;
+  const followLabel = (f: FollowUpItem) => f.label ?? TONE[f.tone].label;
 
-  const severityColor = (sev: ProactiveSignal["severity"]) =>
-    sev === "attention" ? "#C0392B" : sev === "positive" ? "#0B7A2B" : "#B45309";
-
-  const severityLabel = (sev: ProactiveSignal["severity"]) =>
-    sev === "attention" ? "Needs attention" : sev === "positive" ? "Improving" : "Worth watching";
-
-  const confidenceLabel = (c: ProactiveSignal["confidence"]) =>
-    c === "high" ? "Fairly sure" : c === "moderate" ? "Somewhat sure" : "Unsure, check first";
+  const severityColor = (sig: ProactiveSignal) => SEVERITY[sig.severity].color;
+  const severityLabel = (sig: ProactiveSignal) => sig.statusLabel ?? SEVERITY[sig.severity].label;
 
   // The agent's suggestion is the point of the email: lead with it, keep the evidence in the dashboard.
-  const suggestedStep = (sig: ProactiveSignal) =>
-    (sig.actions.find((a) => a.type === "approve") ?? sig.actions[0])?.label ?? "Review in your dashboard";
+  // The quarter review has nothing to decide, only something to read.
+  const suggestedStep = (sig: ProactiveSignal) => (sig.actions.find((a) => a.type === "approve") ?? sig.actions[0])?.label;
+  const buttonLabel = (sig: ProactiveSignal) => (sig.actions.length > 0 ? "Review and decide" : "See the full review");
+  const doubt = (sig: ProactiveSignal) =>
+    sig.alternativeExplanations[0] ? `${CONFIDENCE[sig.confidence]}. Another possibility: ${sig.alternativeExplanations[0]}.` : "";
 
   const signalUrl = (sig: ProactiveSignal) => `${dashboardUrl}?day=${day}&signal=${encodeURIComponent(sig.id)}`;
 
-  const countWords = ["Nothing new", "One thing", "Two things", "Three things"];
-  const intro = `${countWords[daySignals.length] ?? `${daySignals.length} things`} worth your attention this week.`;
+  const countWords = ["Nothing", "One thing is", "Two things are", "Three things are"];
+  const intro =
+    checkpoint.index >= 5
+      ? "This is the last brief of the quarter."
+      : `${countWords[daySignals.length] ?? `${daySignals.length} things are`} worth your attention this week.`;
+  const held = params.heldBackCount ?? 0;
+  const heldLine = held > 0 ? `Also checked and left alone: ${held === 1 ? "1 pattern" : `${held} patterns`}.` : "";
 
   const followUpsHtml =
     shownFollowUps.length === 0
@@ -119,7 +116,7 @@ export function renderDailyEmail(params: {
           .map(
             (f) => `
         <p style="margin:0 0 10px;font-size:14px;line-height:1.55;color:#1E2A44;">
-          <span style="font-weight:600;color:${TONE[f.tone].color};">${TONE[f.tone].label}:</span>
+          <span style="font-weight:600;color:${TONE[f.tone].color};">${escapeHtml(followLabel(f))}:</span>
           <strong>${escapeHtml(f.topic)}.</strong> ${escapeHtml(f.line)}
           <span style="color:#44516A;">(${escapeHtml(f.decision)})</span>
         </p>`
@@ -130,22 +127,19 @@ export function renderDailyEmail(params: {
 
   // Plain, single-column memo: one idea per block, one button, no evidence tables or citations.
   const signalBlocksHtml = daySignals
-    .map(
-      (sig) => `
+    .map((sig) => {
+      const step = suggestedStep(sig);
+      return `
       <div style="border-top:1px solid #DDE4EE;padding:20px 0;">
-        <p style="margin:0 0 6px;font-size:13px;font-weight:600;color:${severityColor(sig.severity)};">${severityLabel(sig.severity)}</p>
+        <p style="margin:0 0 6px;font-size:13px;font-weight:600;color:${severityColor(sig)};">${escapeHtml(severityLabel(sig))}</p>
         <h2 style="margin:0 0 10px;font-family:Georgia,'Times New Roman',serif;font-size:20px;line-height:1.3;color:#14213d;font-weight:600;">${escapeHtml(sig.emailTitle ?? sig.title)}</h2>
         <p style="margin:0 0 14px;font-size:15px;line-height:1.6;color:#1E2A44;">${escapeHtml(sig.emailSummary ?? sig.summary)}</p>
-        ${
-          trendFor(sig)
-            ? `<p style="margin:0 0 14px;font-size:13.5px;line-height:1.55;color:#44516A;"><strong style="color:#1E2A44;">${escapeHtml(trendFor(sig)!.label)}</strong> &mdash; ${escapeHtml(describeTrend(trendFor(sig)!, world.week))}</p>`
-            : ""
-        }
-        <p style="margin:0 0 16px;font-size:15px;line-height:1.6;color:#14213d;"><strong>Suggested next step:</strong> ${escapeHtml(suggestedStep(sig))}</p>
-        <a href="${escapeHtml(signalUrl(sig))}" style="display:inline-block;background:#2160C4;color:#FFFFFF;font-size:14px;font-weight:600;text-decoration:none;padding:10px 18px;border-radius:6px;">Review and decide</a>
-        <p style="margin:14px 0 0;font-size:13px;line-height:1.5;color:#44516A;">${confidenceLabel(sig.confidence)}. ${sig.alternativeExplanations[0] ? `Could also be: ${escapeHtml(sig.alternativeExplanations[0])}` : ""}</p>
-      </div>`
-    )
+        ${sig.reasons ? `<p style="margin:0 0 14px;font-size:15px;line-height:1.6;color:#1E2A44;"><strong>Why now:</strong> ${escapeHtml(sig.reasons.timing)}</p>` : ""}
+        ${step ? `<p style="margin:0 0 16px;font-size:15px;line-height:1.6;color:#14213d;"><strong>Suggested next step:</strong> ${escapeHtml(step)}</p>` : ""}
+        <a href="${escapeHtml(signalUrl(sig))}" style="display:inline-block;background:#2160C4;color:#FFFFFF;font-size:14px;font-weight:600;text-decoration:none;padding:10px 18px;border-radius:6px;">${buttonLabel(sig)}</a>
+        ${doubt(sig) ? `<p style="margin:14px 0 0;font-size:13px;line-height:1.5;color:#44516A;">${escapeHtml(doubt(sig))}</p>` : ""}
+      </div>`;
+    })
     .join("");
 
   const html = `<!doctype html>
@@ -169,7 +163,7 @@ export function renderDailyEmail(params: {
       ${signalBlocksHtml}
 
       <div style="border-top:1px solid #DDE4EE;padding-top:14px;font-size:12.5px;line-height:1.6;color:#44516A;">
-        Evidence, research basis and privacy limits for each item are in your <a href="${escapeHtml(dashboardUrl)}" style="color:#2160C4;">dashboard</a>.
+        ${heldLine} The numbers behind each item are in your <a href="${escapeHtml(dashboardUrl)}?day=${day}" style="color:#2160C4;">dashboard</a>.
         This is a simulation you requested (${escapeHtml(cadenceLabel)}); ${escapeHtml(world.companyName)} and its people are fictional.
         <a href="${escapeHtml(unsubscribeUrl)}" style="color:#44516A;">Stop these emails</a>
       </div>
@@ -189,35 +183,30 @@ export function renderDailyEmail(params: {
     textLines.push("----------------------------------------");
     textLines.push("SINCE YOUR LAST BRIEF");
     for (const f of shownFollowUps) {
-      textLines.push(`${TONE[f.tone].label}: ${f.topic}. ${f.line} (${f.decision})`);
+      textLines.push(`${followLabel(f)}: ${f.topic}. ${f.line} (${f.decision})`);
     }
     if (hiddenFollowUps > 0) textLines.push(`${hiddenFollowUps} more in your dashboard: ${dashboardUrl}`);
     textLines.push("");
   }
 
   for (const sig of daySignals) {
+    const step = suggestedStep(sig);
     textLines.push("----------------------------------------");
-    textLines.push(severityLabel(sig.severity).toUpperCase());
+    textLines.push(severityLabel(sig).toUpperCase());
     textLines.push(sig.emailTitle ?? sig.title);
     textLines.push("");
     textLines.push(sig.emailSummary ?? sig.summary);
     textLines.push("");
-    const t = trendFor(sig);
-    if (t) {
-      textLines.push(`${t.label}: ${describeTrend(t, world.week)}`);
-      textLines.push("");
-    }
-    textLines.push(`Suggested next step: ${suggestedStep(sig)}`);
-    textLines.push(`Review and decide: ${signalUrl(sig)}`);
+    if (sig.reasons) textLines.push(`Why now: ${sig.reasons.timing}`);
+    if (step) textLines.push(`Suggested next step: ${step}`);
+    textLines.push(`${buttonLabel(sig)}: ${signalUrl(sig)}`);
     textLines.push("");
-    textLines.push(
-      `${confidenceLabel(sig.confidence)}.${sig.alternativeExplanations[0] ? ` Could also be: ${sig.alternativeExplanations[0]}` : ""}`
-    );
-    textLines.push("");
+    if (doubt(sig)) textLines.push(doubt(sig), "");
   }
 
   textLines.push("----------------------------------------");
-  textLines.push(`Evidence, research and privacy limits: ${dashboardUrl}`);
+  if (heldLine) textLines.push(heldLine);
+  textLines.push(`The numbers behind each item: ${dashboardUrl}?day=${day}`);
   textLines.push(`This is a simulation you requested (${cadenceLabel}); ${world.companyName} and its people are fictional.`);
   textLines.push(`Stop these emails: ${unsubscribeUrl}`);
 

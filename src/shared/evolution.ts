@@ -6,11 +6,17 @@ import type { ActionType, EmailThreadRecord, MetricTrend, RecordedAction, WorldS
  * How the simulated quarter unfolds.
  *
  * Every time-varying number is a function of the quarter week. Without a decision a
- * metric follows its "drift" path (most problems slowly get worse). Once the manager
- * approves a step, the metric moves from wherever it had drifted to towards a target
- * over a few weeks: calendar changes are fast, behaviour (after-hours work, who speaks
- * up) is slow. Choosing the softer "adapt" option starts one week later, because it
- * begins with a conversation. Snooze and dismiss leave the drift path untouched.
+ * metric follows its "drift" path: some problems persist, some ease on their own (the
+ * year-end release ends, a new hire slowly finds people). Once the manager approves a
+ * step, the metric moves from the drift path towards a target over a few weeks: calendar
+ * changes are fast, behaviour (who speaks up) is slow. The "adapt" option starts one week
+ * later, because it begins with a conversation. Snooze and dismiss leave the drift path
+ * untouched.
+ *
+ * Because the drift path is known, the quarter review can show what would have happened
+ * without the step. A real company never sees that line, which is the point of showing it.
+ *
+ * Not every nudge is right: one of the two "unsure" ones (Samir's course) is a false alarm.
  */
 
 export type DecisionKind = "acted" | "snoozed" | "dismissed" | "none";
@@ -66,6 +72,8 @@ interface MetricSpec {
   target: number;
   rampWeeks: number;
   decimals: number;
+  /** Size of the ordinary week-to-week noise once a step is running. */
+  wobble?: number;
   trend?: {
     label: string;
     unit: string;
@@ -77,29 +85,18 @@ interface MetricSpec {
 const SPECS: MetricSpec[] = [
   // --- Collaborative overload (Week 1) -------------------------------------
   {
-    id: "priya-after-hours",
-    signalId: "sig-day1-overload",
-    firstWeek: -10,
-    drift: (w) =>
-      w <= 1
-        ? fromHistory([2.4, 2.5, 2.5, 2.6, 2.8, 3.1, 3.6, 4.2, 4.9, 5.5, 5.9, 6.2], -10, w)
-        : Math.min(9, 6.2 + 0.25 * (w - 1)),
-    target: 2.4,
-    rampWeeks: 4,
-    decimals: 1,
-    // Internal only: after-hours activity qualifies the signal but is never shown as hours.
-  },
-  {
     id: "priya-reviews",
     signalId: "sig-day1-overload",
     firstWeek: -10,
     drift: (w) =>
       w <= 1
         ? fromHistory([7, 7, 8, 8, 8, 9, 9, 10, 10, 11, 11, 12], -10, w)
-        : Math.min(15, Math.round(12 + 0.2 * (w - 1))),
-    target: 6,
-    rampWeeks: 2,
+        : // The year-end release explains part of the queue: it eases in January without anyone's help.
+          fromHistory([12, 13, 11, 10, 10, 9, 10, 10, 9, 10, 9], 2, w),
+    target: 5,
+    rampWeeks: 3,
     decimals: 0,
+    wobble: 1,
     trend: {
       label: "Blocking reviews waiting on Priya each week",
       unit: "reviews",
@@ -113,8 +110,8 @@ const SPECS: MetricSpec[] = [
     id: "priya-b2b",
     signalId: "sig-day1-overload",
     firstWeek: 1,
-    drift: (w) => (w <= 1 ? 14.5 : Math.min(18, 14.5 + 0.3 * (w - 1))),
-    target: 7,
+    drift: (w) => (w <= 3 ? 14.5 : Math.max(12, 14.5 - 0.5 * (w - 3))),
+    target: 8,
     rampWeeks: 2,
     decimals: 1,
   },
@@ -122,8 +119,8 @@ const SPECS: MetricSpec[] = [
     id: "priya-focus",
     signalId: "sig-day1-overload",
     firstWeek: 1,
-    drift: (w) => (w <= 1 ? 1.4 : Math.max(0.9, 1.4 - 0.05 * (w - 1))),
-    target: 3.4,
+    drift: (w) => (w <= 3 ? 1.4 : Math.min(2, 1.4 + 0.1 * (w - 3))),
+    target: 3.2,
     rampWeeks: 3,
     decimals: 1,
   },
@@ -131,8 +128,8 @@ const SPECS: MetricSpec[] = [
     id: "priya-meetings",
     signalId: "sig-day1-overload",
     firstWeek: 1,
-    drift: (w) => (w <= 1 ? 23.5 : Math.min(26, 23.5 + 0.2 * (w - 1))),
-    target: 16.5,
+    drift: (w) => (w <= 3 ? 23.5 : Math.max(21, 23.5 - 0.4 * (w - 3))),
+    target: 17,
     rampWeeks: 2,
     decimals: 1,
   },
@@ -140,8 +137,8 @@ const SPECS: MetricSpec[] = [
     id: "priya-inbound",
     signalId: "sig-day1-overload",
     firstWeek: 1,
-    drift: (w) => (w <= 1 ? 49 : Math.min(60, 49 + (w - 1))),
-    target: 29,
+    drift: (w) => (w <= 3 ? 49 : Math.max(44, 49 - (w - 3))),
+    target: 30,
     rampWeeks: 4,
     decimals: 0,
   },
@@ -156,10 +153,13 @@ const SPECS: MetricSpec[] = [
     drift: (w) =>
       w <= 1
         ? fromHistory([31, 33, 36, 40, 44, 48, 52, 55, 58, 61, 63, 64], -10, w)
-        : Math.min(72, Math.round(64 + 0.7 * (w - 1))),
-    target: 18,
-    rampWeeks: 3,
+        : w % 3 === 0
+          ? 66
+          : 64,
+    target: 24,
+    rampWeeks: 4,
     decimals: 0,
+    wobble: 2,
     trend: {
       label: "Marcus's emails to you that are routine CCs",
       unit: "%",
@@ -178,10 +178,12 @@ const SPECS: MetricSpec[] = [
     drift: (w) =>
       w <= 3
         ? fromHistory([6.0, 9.5, 12.8, 14.9, 16.0, 17.8, 19.4], -3, w)
-        : Math.min(23, 19.4 + 0.6 * (w - 3)),
-    target: 3.2,
+        : // New hires do find people eventually, only slowly.
+          fromHistory([18.6, 17.2, 16.1, 15.4, 14.2, 13.5, 12.6, 12.1, 11.5], 4, w),
+    target: 4.1,
     rampWeeks: 3,
     decimals: 1,
+    wobble: 0.6,
     trend: {
       label: "David's wait for answers in #analytics-help",
       unit: "h",
@@ -209,14 +211,15 @@ const SPECS: MetricSpec[] = [
       if (w < 8) return w % 2 === 0 ? 49 : 48;
       return 52; // the Q4 retro (27 Jan) repeats the pattern
     },
-    target: 37,
-    rampWeeks: 6,
+    target: 40,
+    rampWeeks: 9,
     decimals: 0,
+    wobble: 1,
     trend: {
       label: "Share of team-channel messages from the 2 most vocal people",
       unit: "%",
       betterWhen: "lower",
-      reference: { label: "Pre-Q3 level", value: 34 },
+      reference: { label: "Before the Q3 retro", value: 34 },
     },
   },
   { id: "hannah-voice-climate", signalId: "sig-day4-climate", firstWeek: 1, drift: () => 6, target: 12, rampWeeks: 6, decimals: 0 },
@@ -224,12 +227,16 @@ const SPECS: MetricSpec[] = [
   { id: "david-voice", signalId: "sig-day4-climate", firstWeek: 1, drift: () => 5, target: 9, rampWeeks: 6, decimals: 0 },
 ];
 
+/** Fixed week-to-week noise (−1, 0, 1), so real-looking bumps stay reproducible. */
+const WOBBLE = [0, 1, 0, -1, 1, 0, -1, 1, 0, 1, -1, 0, 0];
+
 const SPEC_BY_ID = new Map(SPECS.map((s) => [s.id, s]));
 
 function metricAt(spec: MetricSpec, week: number, actions: RecordedAction[], asOfWeek: number): number {
   const d = getDecision(actions, spec.signalId, asOfWeek);
   const p = progress(d, week, spec.rampWeeks);
-  const raw = p === 0 ? spec.drift(week) : spec.drift(d.effectStart!) + (spec.target - spec.drift(d.effectStart!)) * p;
+  const drift = spec.drift(week);
+  const raw = p === 0 ? drift : drift + (spec.target - drift) * p + (spec.wobble ?? 0) * WOBBLE[Math.min(12, Math.max(0, week))];
   const f = 10 ** spec.decimals;
   return Math.round(raw * f) / f;
 }
@@ -248,6 +255,7 @@ function buildTrends(actions: RecordedAction[], asOfWeek: number): MetricTrend[]
       points.push({ week: w, value: metricAt(spec, w, actions, asOfWeek) });
     }
     const d = getDecision(actions, spec.signalId, asOfWeek);
+    const started = d.kind === "acted" && d.effectStart !== null && d.effectStart < asOfWeek;
     return {
       id: spec.id,
       label: spec.trend!.label,
@@ -257,6 +265,9 @@ function buildTrends(actions: RecordedAction[], asOfWeek: number): MetricTrend[]
       points,
       reference: spec.trend!.reference,
       decisionWeek: d.kind === "acted" && d.effectStart !== null && d.effectStart <= asOfWeek ? d.effectStart : undefined,
+      withoutStep: started
+        ? points.filter((pt) => pt.week >= d.effectStart!).map((pt) => ({ week: pt.week, value: metricAt(spec, pt.week, [], asOfWeek) }))
+        : undefined,
     };
   });
 }
@@ -265,8 +276,11 @@ function buildTrends(actions: RecordedAction[], asOfWeek: number): MetricTrend[]
 // Consequences that show up later in the quarter when a signal is left alone
 // ---------------------------------------------------------------------------
 
+/** Hannah's note that Samir has been using his course since January. */
+export const SAMIR_CLARIFIED = "2027-02-04";
+
 export interface QuarterEvents {
-  freshnessIncident: boolean; // 6 Jan: retry orchestrator outage while its only owner is out
+  freshnessIncident: boolean; // 6 Jan: pipeline outage while the only person who can restart it is out
   boardMismatch: boolean; // 20 Jan: board deck ships two Active Clinic numbers
   calibrationMissed: boolean; // 22 Jan: calibration closes without a packet for Elena
   elenaMobility: boolean; // 15 Feb: Elena applies for a Lead role elsewhere
@@ -296,8 +310,7 @@ function consequenceEmails(events: QuarterEvents, managerName: string): EmailThr
       cc: ["Clinical Data Platform"],
       subject: "Incident review: clinical warehouse freshness breach (9h)",
       snippet:
-        "The retry orchestrator stalled on Wednesday while Priya was out and nobody else could restart it safely. Freshness dropped to 99.6% for the month. Can we get a second owner trained?",
-      sentAfterHours: false,
+        "The retry step stalled on Wednesday while Priya was out, and nobody else could restart it safely. Clinics worked with stale data for 9 hours. Can we get a second person trained?",
       responseLatencyHours: 2.0,
       managerCcFlag: false,
       tags: ["consequence", "bus-factor"],
@@ -313,7 +326,6 @@ function consequenceEmails(events: QuarterEvents, managerName: string): EmailThr
       subject: "Board question: why two different Active Clinic numbers?",
       snippet:
         "A board member asked why Active Clinics read 412 on the Product slide and 377 on ours. We need one definition before the Q1 deck.",
-      sentAfterHours: false,
       responseLatencyHours: 1.5,
       managerCcFlag: false,
       tags: ["consequence", "goal-conflict"],
@@ -329,7 +341,6 @@ function consequenceEmails(events: QuarterEvents, managerName: string): EmailThr
       subject: "Q1 calibration closed — summary for your team",
       snippet:
         "Calibration closed on Jan 22. We received no off-cycle pay or promotion packets from your team; the next window opens in July.",
-      sentAfterHours: false,
       responseLatencyHours: 6.0,
       managerCcFlag: false,
       tags: ["consequence", "comp-cycle"],
@@ -345,7 +356,6 @@ function consequenceEmails(events: QuarterEvents, managerName: string): EmailThr
       subject: "Internal mobility notice: Elena Vasquez",
       snippet:
         "Per our internal mobility policy, a heads-up: Elena Vasquez applied for the Lead Product Analyst role in the Data Platform org. Happy to talk through a retention conversation.",
-      sentAfterHours: false,
       responseLatencyHours: 3.0,
       managerCcFlag: false,
       tags: ["consequence", "hris"],
@@ -361,7 +371,6 @@ function consequenceEmails(events: QuarterEvents, managerName: string): EmailThr
       subject: "David Okafor — Day-90 onboarding review",
       snippet:
         "David's Day-90 readiness came back as 'partially ramped': strong on SQL, but few working contacts in Clinical Ops and Product. Suggest extending his onboarding plan by 30 days.",
-      sentAfterHours: false,
       responseLatencyHours: 4.0,
       managerCcFlag: false,
       tags: ["consequence", "onboarding"],
@@ -399,7 +408,6 @@ export function buildWorldForSession(managerName: string, currentDay: number, ac
   const justice = dec("sig-day3-justice");
   const goals = dec("sig-day3-goals");
   const climate = dec("sig-day4-climate");
-  const transfer = dec("sig-day4-transfer");
   const events = quarterEvents(actions, w);
 
   // --- Time passes for everyone ----------------------------------------------
@@ -430,8 +438,6 @@ export function buildWorldForSession(managerName: string, currentDay: number, ac
 
   // --- Collaborative overload (Priya) ---------------------------------------
   const priyaChat = chat("priya");
-  priyaChat.afterHoursHoursPerWeek = m("priya-after-hours");
-  priyaChat.afterHoursDeltaPct = Math.round(((priyaChat.afterHoursHoursPerWeek - 2.6) / 2.6) * 100);
   priyaChat.inboundHelpMentions30d = m("priya-inbound");
   const priyaCal = cal("priya");
   priyaCal.backToBackHoursPerWeek = m("priya-b2b");
@@ -450,8 +456,7 @@ export function buildWorldForSession(managerName: string, currentDay: number, ac
   if (overload.kind === "acted") {
     const rotationLive = progress(overload, w, 2) >= 0.5;
     if (rotationLive) {
-      const extEng = world.collaborationEdges.find((e) => e.fromId === "ext-eng" && e.toId === "priya");
-      if (extEng) extEng.weight = 5;
+      for (const e of world.collaborationEdges) if (e.toId === "priya") e.weight = Math.ceil(e.weight * 0.6);
       world.collaborationEdges.push({
         fromId: "ext-eng",
         fromName: "Platform Eng",
@@ -466,13 +471,18 @@ export function buildWorldForSession(managerName: string, currentDay: number, ac
       okr2.status = rotationLive ? "on_track" : "at_risk";
       okr2.clarityScore = rotationLive ? 4.4 : 3.8;
       okr2.conflictNote = rotationLive
-        ? "Review rotation running with Mei-Ling & Hannah; Mei-Ling paired on the retry orchestrator."
+        ? "Review rotation running with Mei-Ling and Hannah; Mei-Ling is learning the retry step."
         : `Review rotation agreed in Week ${overload.decidedWeek}; it starts next week.`;
+    }
+    // Shadowing on the pipeline takes about two months to become real cover.
+    if (overload.effectStart !== null && w >= overload.effectStart + 8) {
+      const pipe = emp("meiling").skills.find((s) => s.skill === "Data Pipeline Architecture");
+      if (pipe) pipe.current = 4;
     }
     world.calendarEvents.unshift({
       id: "cal-act-1",
       date: decisionDate(overload),
-      title: "Protected Deep-Work Block & PR Triage Rotation (Priya → Mei-Ling / Hannah)",
+      title: "Review rotation: Priya, Mei-Ling, Hannah",
       participants: [world.managerName, "Priya Nair", "Mei-Ling Zhou", "Hannah Lindqvist"],
       type: "focus_block",
       status: decisionDate(overload) < asOf ? "completed" : "upcoming",
@@ -481,7 +491,7 @@ export function buildWorldForSession(managerName: string, currentDay: number, ac
   } else if (okr2 && events.freshnessIncident && w >= 6) {
     okr2.clarityScore = 3.4;
     okr2.conflictNote =
-      "Freshness fell to 99.6% after a 9-hour retry-orchestrator outage on Jan 6 while its only owner was out; still only one person can run it.";
+      "Freshness fell to 99.6% after a 9-hour pipeline outage on Jan 6 while its only owner was out; still only one person can run it.";
   }
 
   // --- Manager mirror (Marcus & Hannah) --------------------------------------
@@ -498,11 +508,11 @@ export function buildWorldForSession(managerName: string, currentDay: number, ac
     world.calendarEvents.unshift({
       id: "cal-act-2",
       date: addDays(decisionDate(mirror), 1),
-      title: `Protected Needs-Focused 1:1 — ${world.managerName} & Hannah Lindqvist`,
+      title: `1:1 — ${world.managerName} & Hannah Lindqvist (protected slot)`,
       participants: [world.managerName, "Hannah Lindqvist"],
       type: "1:1",
       status: addDays(decisionDate(mirror), 1) < asOf ? "completed" : "upcoming",
-      note: "Recurring Tuesday slot; you stepped back from Marcus's routine Intake Squad syncs.",
+      note: "Recurring Tuesday slot.",
     });
   }
 
@@ -540,20 +550,20 @@ export function buildWorldForSession(managerName: string, currentDay: number, ac
   }
 
   // --- Recognition (Mei-Ling) -------------------------------------------------
-  if (recognition.kind === "acted" && recognition.decidedWeek !== null) {
-    const meilingDel = del("meiling");
-    meilingDel.publicRecognitionsQuarter = w >= recognition.decidedWeek + 3 ? 2 : 1;
-    world.socialPosts.unshift({
-      id: "soc-act-1",
-      date: addDays(decisionDate(recognition), 1),
-      author: world.managerName,
-      channel: "Viva Engage · #wins-and-kudos",
-      category: "recognition",
-      mentionedEmployees: ["Mei-Ling Zhou"],
-      workModeOfRecognized: "Remote",
-      excerpt:
-        "Task-specific shoutout to @Mei-Ling Zhou: her zero-downtime migration of the clinical billing & ingestion tables cut nightly failure alerts by 62% across all EU clinics.",
-      reactions: 29,
+  // She prefers not to be praised in public, so the count stays at 0 even when the manager did the right thing.
+  if (recognition.kind === "acted") {
+    world.emailThreads.unshift({
+      id: "em-act-2",
+      date: `${addDays(decisionDate(recognition), 2)} 11:05`,
+      from: "Mei-Ling Zhou",
+      to: [world.managerName],
+      cc: [],
+      subject: "Re: the billing-table migration",
+      snippet:
+        "Thank you, that means a lot. I'd rather not have a kudos post, to be honest. Could we put the migration in my Staff promotion case instead?",
+      responseLatencyHours: 3.0,
+      managerCcFlag: false,
+      tags: ["reply"],
     });
   }
 
@@ -564,8 +574,9 @@ export function buildWorldForSession(managerName: string, currentDay: number, ac
     if (skipDate <= asOf) elena.skipLevelMeetingsLast9Months += 1;
     // A packet submitted before the Jan 22 deadline is decided in calibration and approved from Week 9.
     if (actedBy(justice, 7) && w >= 9) {
-      elena.salaryEur = 81600;
-      elena.compaRatio = 0.96;
+      // Calibration rarely approves a full correction off-cycle: +5.7%, and the Lead title waits for July.
+      elena.salaryEur = 78200;
+      elena.compaRatio = 0.92;
     }
     world.calendarEvents.unshift({
       id: "cal-act-3",
@@ -575,7 +586,7 @@ export function buildWorldForSession(managerName: string, currentDay: number, ac
       type: "skip_level",
       status: skipDate < asOf ? "completed" : "upcoming",
       note: actedBy(justice, 7)
-        ? "Booked alongside the HRBP Q1 calibration packet (target 0.96 of band midpoint)."
+        ? "Booked alongside the Q1 calibration case."
         : "Booked after the Jan 22 calibration deadline; the pay case goes to the July cycle.",
     });
     world.emailThreads.unshift({
@@ -586,9 +597,8 @@ export function buildWorldForSession(managerName: string, currentDay: number, ac
       cc: [],
       subject: "Pay & Lead Scope Calibration — Elena Vasquez",
       snippet: actedBy(justice, 7)
-        ? "Submitting a compa-ratio adjustment & Lead Product Analyst progression review before the Jan 22 deadline."
-        : "Submitting a compa-ratio adjustment & Lead progression case for the July calibration window.",
-      sentAfterHours: false,
+        ? "Submitting a pay adjustment and a Lead Product Analyst progression case before the Jan 22 deadline."
+        : "Submitting a pay adjustment and a Lead progression case for the July calibration window.",
       responseLatencyHours: 1.0,
       managerCcFlag: false,
       tags: ["comp-cycle", "justice-action"],
@@ -647,28 +657,37 @@ export function buildWorldForSession(managerName: string, currentDay: number, ac
     world.calendarEvents.unshift({
       id: "cal-act-4",
       date: retroDate,
-      title: "Blameless Retro Reset & Rotating Devil's-Advocate Norm",
+      title: "Team retro: new format",
       participants: [world.managerName, "All 8 Direct Reports"],
       type: "team_sync",
       status: retroDate < asOf ? "completed" : "upcoming",
-      note: "Structured around Englmaier et al. (2024) needs-focused check-ins + system-focused post-mortem charter.",
+      note: "Everyone writes first, then talks; a different person opens each time.",
     });
   }
 
-  // --- Skill transfer & bus factor ---------------------------------------------
-  if (transfer.kind === "acted" && transfer.effectStart !== null) {
+  // --- Samir's course: a false alarm whatever the manager decides ----------------
+  // He had been using it all along; the work just never had a ticket, so the data could not show it.
+  if (happened(SAMIR_CLARIFIED)) {
+    world.emailThreads.unshift({
+      id: "em-samir",
+      date: `${SAMIR_CLARIFIED} 14:30`,
+      from: "Hannah Lindqvist",
+      to: [world.managerName],
+      cc: ["Samir Patel"],
+      subject: "Samir and the onboarding experiment",
+      snippet:
+        "Just so you know: Samir has been doing the power analysis with me since mid-January. We never opened a ticket for it, so it may look like nothing is happening.",
+      responseLatencyHours: 2.0,
+      managerCcFlag: false,
+      tags: ["false alarm"],
+    });
     const samirLearn = world.learningActivity.find((l) => l.employeeId === "samir");
     if (samirLearn) samirLearn.appliedToLiveTicket = true;
     const okr3 = world.teamGoals.find((g) => g.id === "okr-3");
-    if (okr3) okr3.conflictNote = "Samir co-owns the experiment design with Hannah as reviewer.";
-    if (w >= transfer.effectStart + 3) {
-      const pipe = emp("meiling").skills.find((s) => s.skill === "Data Pipeline Architecture");
-      if (pipe) pipe.current = 4;
-      const causal = emp("samir").skills.find((s) => s.skill === "Causal Experimentation");
-      if (causal) causal.current = 3;
-    }
+    if (okr3) okr3.conflictNote = "Samir has worked on the design with Hannah since mid-January, without a ticket.";
   }
 
+  world.emailThreads = world.emailThreads.filter((t) => happened(t.date));
   world.metricTrends = buildTrends(actions, w);
   return world;
 }

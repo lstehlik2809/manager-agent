@@ -116,7 +116,6 @@ export function App() {
     actionId: string;
     actionType: ActionType;
     actionLabel: string;
-    customNote?: string;
   }) => {
     if (!token) return;
     const updated = isLocalSandboxToken(token) ? recordLocalAction(token, params) : await recordAction(token, params);
@@ -153,10 +152,10 @@ export function App() {
     return (
       <div className="container" style={{ padding: "80px 20px", textAlign: "center" }}>
         <div className="serif" style={{ fontSize: 26, marginBottom: 8 }}>
-          Loading your Manager Agent workspace...
+          Opening your inbox…
         </div>
         <div style={{ color: "var(--ink-secondary)", fontSize: 14 }}>
-          Reconstructing the 10-source simulated team state and proactive briefs.
+          Getting your team's quarter ready.
         </div>
       </div>
     );

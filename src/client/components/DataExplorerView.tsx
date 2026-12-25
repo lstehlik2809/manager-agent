@@ -1,18 +1,17 @@
 import { ExternalLink, ShieldCheck } from "lucide-react";
-import { spreadShown } from "../../shared/privacy";
 import type { DataSourceId, WorldState } from "../../shared/types";
 
-const SOURCE_TABS: Array<{ id: DataSourceId; label: string; tag: string }> = [
-  { id: "hris", label: "HRIS Roster & Comp", tag: "Core" },
-  { id: "calendar", label: "Manager Calendar", tag: "Core" },
-  { id: "email", label: "Manager Email", tag: "Core" },
-  { id: "chat", label: "Teams / Slack", tag: "Core" },
-  { id: "engagement_survey", label: "5-Year Survey", tag: "Core" },
-  { id: "learning", label: "Learning & Open Wiki", tag: "Core" },
-  { id: "social", label: "Viva Engage", tag: "Core" },
-  { id: "delivery", label: "Jira / GitHub Delivery", tag: "Research+" },
-  { id: "ona", label: "Collaboration Graph (ONA)", tag: "Research+" },
-  { id: "goals", label: "Team OKRs & Goals", tag: "Research+" },
+const SOURCE_TABS: Array<{ id: DataSourceId; label: string }> = [
+  { id: "hris", label: "HRIS Roster & Comp" },
+  { id: "calendar", label: "Manager Calendar" },
+  { id: "email", label: "Manager Email" },
+  { id: "chat", label: "Teams / Slack" },
+  { id: "engagement_survey", label: "5-Year Survey" },
+  { id: "learning", label: "Learning & Open Wiki" },
+  { id: "social", label: "Viva Engage" },
+  { id: "delivery", label: "Jira / GitHub Delivery" },
+  { id: "ona", label: "Collaboration Graph (ONA)" },
+  { id: "goals", label: "Team OKRs & Goals" },
 ];
 
 export function DataExplorerView({
@@ -48,7 +47,7 @@ export function DataExplorerView({
       <div className="card">
         {activeSource === "hris" && (
           <div>
-            <h3 className="chart-title">Company HRIS — Direct Reports (n = 8)</h3>
+            <h3 className="chart-title">HR records of your 8 direct reports</h3>
             <p className="chart-subtitle">
               Role, level, work mode, tenure, compa-ratio (salary ÷ local band midpoint), bonus %,
               3-year evaluations, skip-levels, and stated career ambitions.
@@ -109,7 +108,7 @@ export function DataExplorerView({
 
         {activeSource === "calendar" && (
           <div>
-            <h3 className="chart-title">Manager&apos;s Calendar — 4-Week Telemetry &amp; Key Events</h3>
+            <h3 className="chart-title">Manager&apos;s Calendar — Last 4 Weeks &amp; Key Events</h3>
             <p className="chart-subtitle">
               1:1 cadence, manager cancellations, presence in routine squad working syncs, and focus
               block availability.
@@ -173,8 +172,7 @@ export function DataExplorerView({
           <div>
             <h3 className="chart-title">Manager&apos;s Email — Metadata &amp; Key Threads</h3>
             <p className="chart-subtitle">
-              Scoped strictly to threads sent to or CC&apos;ing you ({world.managerName}) — detects
-              after-hours hotfixes, CC-micromanagement habits, and conflicting stakeholder requests.
+              Only threads sent to you ({world.managerName}) or copying you in.
             </p>
             <div className="data-table-wrap">
               <table className="data-table">
@@ -207,14 +205,9 @@ export function DataExplorerView({
                       </td>
                       <td>
                         <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
-                          {em.sentAfterHours && <span className="badge badge-attention">After-hours</span>}
                           {em.managerCcFlag && <span className="badge badge-watch">Manager CC</span>}
                           {em.tags
-                            .filter(
-                              (t) =>
-                                !(em.sentAfterHours && t === "after-hours") &&
-                                !(em.managerCcFlag && t === "manager-cc")
-                            )
+                            .filter((t) => !(em.managerCcFlag && t === "manager-cc"))
                             .map((t) => (
                               <span key={t} className="badge badge-neutral">
                                 {t}
@@ -238,8 +231,7 @@ export function DataExplorerView({
               <span>
                 <strong>Privacy boundary:</strong> Manager Agent reads public team-channel activity only.
                 Per person it shows help requests and question wait times; who speaks up is shown
-                for the team as a whole, and after-hours activity never appears as anyone&apos;s hours.
-                Private DMs are excluded and no individual sentiment scoring is performed.
+                for the team as a whole. It does not look at when anyone is online.
               </span>
             </div>
             <p className="chart-subtitle" style={{ marginBottom: 10 }}>
@@ -306,8 +298,8 @@ export function DataExplorerView({
           <div>
             <h3 className="chart-title">5-Year Engagement Survey Raw Table (2022–2026)</h3>
             <p className="chart-subtitle">
-              All 40 topic-year results (1–5 scale). Individual lowest and highest scores are withheld, and the spread
-              is hidden for any year with fewer than 5 respondents, to protect anonymity.
+              All 40 topic-year results (1–5 scale). Only averages: with so few people, the lowest, highest or spread of
+              scores would hint at one person&apos;s answer.
             </p>
             <div className="data-table-wrap">
               <table className="data-table">
@@ -316,7 +308,6 @@ export function DataExplorerView({
                     <th>Year</th>
                     <th>Dimension</th>
                     <th className="num">Team Mean</th>
-                    <th className="num">Spread (SD)</th>
                     <th className="num">Company Bench</th>
                     <th className="num">Respondents</th>
                   </tr>
@@ -329,7 +320,6 @@ export function DataExplorerView({
                         <strong>{s.dimension}</strong>
                       </td>
                       <td className="num">{s.teamMean.toFixed(1)}</td>
-                      <td className="num">{spreadShown(s) ? s.teamSd.toFixed(1) : "hidden (n<5)"}</td>
                       <td className="num">{s.companyBenchmark.toFixed(1)}</td>
                       <td className="num">
                         {s.respondents}/{s.teamSize}
@@ -346,8 +336,7 @@ export function DataExplorerView({
           <div>
             <h3 className="chart-title">Internal Learning Platform (LMS) &amp; Curated Open Resources</h3>
             <p className="chart-subtitle">
-              Tracks recent team course completions + real-work transfer status, paired with free
-              open-access articles from Wikipedia, Google re:Work and Frontiers in Education.
+              Recent courses and whether a ticket shows them in use, plus free articles to read.
             </p>
             <div className="data-table-wrap" style={{ marginBottom: 20 }}>
               <table className="data-table">
@@ -357,7 +346,7 @@ export function DataExplorerView({
                     <th>Completed Course</th>
                     <th>Skill Mapped</th>
                     <th className="num">Weeks Ago</th>
-                    <th>Applied Live?</th>
+                    <th>Used at work?</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -371,9 +360,9 @@ export function DataExplorerView({
                       <td className="num">{l.weeksSinceCompletion.toFixed(1)}w</td>
                       <td>
                         {l.appliedToLiveTicket ? (
-                          <span className="badge badge-healthy">Applied to live work</span>
+                          <span className="badge badge-healthy">Yes</span>
                         ) : (
-                          <span className="badge badge-attention">Transfer decay risk (0 tickets)</span>
+                          <span className="badge badge-neutral">No ticket yet</span>
                         )}
                       </td>
                     </tr>
@@ -410,8 +399,7 @@ export function DataExplorerView({
           <div>
             <h3 className="chart-title">Internal Social Media — Viva Engage Feed</h3>
             <p className="chart-subtitle">
-              Public recognition shoutouts, knowledge shares, and org updates—used to detect remote
-              visibility disparities.
+              Public thank-yous, shared know-how and company updates.
             </p>
             <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
               {world.socialPosts.map((p) => (
@@ -441,10 +429,10 @@ export function DataExplorerView({
 
         {activeSource === "delivery" && (
           <div>
-            <h3 className="chart-title">Work &amp; Delivery Tracker (Jira / GitHub — Research Addition)</h3>
+            <h3 className="chart-title">Work &amp; Delivery Tracker (Jira / GitHub)</h3>
             <p className="chart-subtitle">
-              Added based on JD-R &amp; collaborative-overload evidence: measures blocking review
-              concentration, duplicated work flags, and shipped reliability impact.
+              Reviews that block other people&apos;s work, duplicated work and major shipments. Work without a ticket is
+              not visible here.
             </p>
             <div className="data-table-wrap">
               <table className="data-table">
@@ -493,10 +481,9 @@ export function DataExplorerView({
 
         {activeSource === "ona" && (
           <div>
-            <h3 className="chart-title">Organizational Network Metadata (ONA — Research Addition)</h3>
+            <h3 className="chart-title">Collaboration Network (who works with whom)</h3>
             <p className="chart-subtitle">
-              Added based on Cross et al. (2016) &amp; Bauer et al. (2007): captures recurring weekly
-              help flows and cross-team bridges without reading private messages.
+              Regular weekly contacts from calendar invites and public channels. No private messages.
             </p>
             <div className="data-table-wrap">
               <table className="data-table">
@@ -529,10 +516,9 @@ export function DataExplorerView({
 
         {activeSource === "goals" && (
           <div>
-            <h3 className="chart-title">Team OKRs &amp; Goal Alignment (Research Addition)</h3>
+            <h3 className="chart-title">Team OKRs &amp; Goals</h3>
             <p className="chart-subtitle">
-              Added based on Locke &amp; Latham and Kleingeld et al. (2011): monitors groupcentric goal
-              clarity and conflicting stakeholder definitions.
+              What the team is meant to achieve, for whom, and where two definitions collide.
             </p>
             <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
               {world.teamGoals.map((g) => (

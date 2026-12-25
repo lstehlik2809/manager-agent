@@ -24,16 +24,15 @@ export function TeamSignalsView({ world }: { world: WorldState }) {
       <header className="page-head">
         <h1 className="page-title">Your team</h1>
         <p className="page-lead">
-          The patterns behind Manager Agent&apos;s suggestions, as of Week {world.week} of 12. Numbers change in the
-          weeks after you decide, not the moment you click.
+          For when you want to dig deeper. As of Week {world.week} of 12; numbers change in the weeks after you
+          decide, not the moment you click.
         </p>
       </header>
 
       <section className="chart-panel quarter-panel">
-        <h2 className="chart-title">How the key numbers have moved, week by week</h2>
+        <h2 className="chart-title">Four numbers, week by week</h2>
         <p className="chart-subtitle">
-          The shaded part is the weeks before the quarter, for context. A green line marks the week your step
-          started to take effect.
+          The shaded part is the weeks before the quarter. A green line marks when your step started.
         </p>
         <div className="trend-grid">
           {world.metricTrends.map((t) => (
@@ -48,25 +47,24 @@ export function TeamSignalsView({ world }: { world: WorldState }) {
 
       <div className="charts-grid">
         <section className="chart-panel">
-          <h2 className="chart-title">Who carries the most review and help work?</h2>
+          <h2 className="chart-title">Who carries the review work, and who has time to concentrate?</h2>
           <p className="chart-subtitle">
-            Share of the team&apos;s blocking reviews, back-to-back meeting hours per week, and focus time per day.
+            Blocking reviews are the ones that hold up someone else&apos;s work.
           </p>
           <CollaborativeLoadChart
             delivery={world.deliveryMetrics}
             calendar={world.calendarMetrics}
           />
-          <p className="chart-footnote">Source: Jira/GitHub and calendar. Manager Agent never charts anyone&apos;s after-hours time.</p>
+          <p className="chart-footnote">Source: Jira/GitHub and calendar.</p>
         </section>
 
         <section className="chart-panel">
           <h2 className="chart-title">Where are you most present, and which 1:1s slipped?</h2>
           <p className="chart-subtitle">
-            Your attendance in each person&apos;s project meetings, how often you are CC&apos;d, and 1:1s held
-            in the last 4 weeks.
+            About your habits, not theirs.
           </p>
           <ManagerMirrorChart calendar={world.calendarMetrics} />
-          <p className="chart-footnote">Source: your own calendar and email headers.</p>
+          <p className="chart-footnote">Source: your own calendar.</p>
         </section>
 
         <section className="chart-panel">
@@ -84,15 +82,14 @@ export function TeamSignalsView({ world }: { world: WorldState }) {
             </label>
           </div>
           <p className="chart-subtitle">
-            Average score (1–5). Shaded band: how far apart people&apos;s answers are (±1 standard deviation).
+            Average score from 1 to 5, next to the company average.
           </p>
           <SurveyTrendChart rows={world.engagementSurvey} dimension={dimension} />
           {latest && (
             <p className="chart-footnote">
               Source: annual engagement survey. {latest.respondents} of {latest.teamSize} people answered in{" "}
-              {latestYear}; with so few, one person changing their answer by 2 points moves the average by about{" "}
-              {(2 / latest.respondents).toFixed(1)}. Individual
-              lowest and highest scores are not shown, to protect anonymity.
+              {latestYear}, so one person changing their answer by 2 points moves the average by about{" "}
+              {(2 / latest.respondents).toFixed(1)}. Small changes mean little.
             </p>
           )}
         </section>
@@ -119,16 +116,15 @@ export function TeamSignalsView({ world }: { world: WorldState }) {
         <section className="chart-panel">
           <h2 className="chart-title">Is pay keeping up with time in role?</h2>
           <p className="chart-subtitle">
-            Salary as a share of the local pay-band midpoint (1.00 = midpoint) against months in the current
-            role. Shape shows the latest rating.
+            Salary as a share of the local pay-band midpoint, against months in the current role.
           </p>
-          <PayEquityScatterChart employees={world.employees} />
-          <p className="chart-footnote">Source: HRIS pay and performance records. Check band recency with HR.</p>
+          <PayEquityScatterChart employees={world.employees} highlightId={world.week >= 6 ? "elena" : undefined} />
+          <p className="chart-footnote">Source: HR records. Check with HR that the bands are up to date.</p>
         </section>
 
         <section className="chart-panel">
           <h2 className="chart-title">Who works with whom each week?</h2>
-          <p className="chart-subtitle">Recurring interactions between your 8 people and 4 partner teams.</p>
+          <p className="chart-subtitle">Regular contacts between your 8 people and 4 partner teams.</p>
           <CollaborationNetworkChart employees={world.employees} edges={world.collaborationEdges} />
           <p className="chart-footnote">Source: calendar invites and public channels (no private messages).</p>
         </section>
@@ -187,7 +183,7 @@ export function TeamSignalsView({ world }: { world: WorldState }) {
               </tbody>
             </table>
           </div>
-          <p className="chart-footnote">Source: HRIS skills inventory and learning platform.</p>
+          <p className="chart-footnote">Source: the skills inventory in HR records.</p>
         </section>
       </div>
     </div>

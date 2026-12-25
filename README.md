@@ -60,6 +60,15 @@ npm run build
    npm run deploy
    ```
 
+### Automatic deployment from GitHub
+
+Every push to `main` runs the tests, builds the app, deploys it and checks the live site ([`.github/workflows/deploy.yml`](.github/workflows/deploy.yml)). It needs two repository secrets (Settings → Secrets and variables → Actions):
+
+- `CLOUDFLARE_API_TOKEN`: a Cloudflare API token made from the *Edit Cloudflare Workers* template, limited to your account and domain.
+- `PRODUCTION_CONFIG`: one line of JSON with the values that differ from `wrangler.jsonc`; the format is in [`scripts/production-config.mjs`](scripts/production-config.mjs).
+
+`RESEND_API_KEY` stays in Cloudflare. Database migrations are not applied automatically: run `npm run db:migrate:remote` yourself before pushing a change that needs one.
+
 ## Further reading
 
 - [`ARCHITECTURE.md`](ARCHITECTURE.md) — how data becomes a brief, how a brief becomes a decision, and how decisions play out.
